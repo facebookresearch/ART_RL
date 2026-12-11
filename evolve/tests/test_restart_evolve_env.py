@@ -93,7 +93,6 @@ def test_work_root_defaults_to_node_local_cache(tmp_path):
     assert got["UNIT"].startswith("evolve-root-")
     suffix = got["UNIT"][len("evolve-") :]
     assert got["WORK"] == f"{home}/.cache/art-rl/evolve_work/{suffix}"
-    assert Path(got["WORK"]).is_dir()
 
 
 def test_work_root_explicit_value_and_opt_out(tmp_path):

@@ -12,7 +12,7 @@
 #
 # Everything derives from TRL_PROFILE and TRL_BASE through
 # evolve_env.sh: the checkout is the profile's, the unit is
-# evolve-<basename of TRL_BASE>-<8-hex path hash> (tmax/runbook/unit_name.sh), the log is <root>/evolution/loop.log and the
+# evolve-<suffix> (tmax/runbook/unit_name.sh), the log is <root>/evolution/loop.log and the
 # environment the unit runs with is snapshotted to <root>/evolution/loop.env.
 # A running loop is found through <root>/evolution/loop.lock (the loop writes
 # host and pid there); when one is alive on this host its whole process group
@@ -67,9 +67,7 @@ fi
 # backslash and double quote escaped): what evolve_env.sh exported plus
 # the credentials it sourced. Session-scoped variables belong to whoever
 # launched it, not to the loop. Under evolution/, which the lineage snapshot
-# never adds wholesale -- it names its files one by one. Proxy variables are
-# kept: on a host that reaches Daytona and the model APIs only through a proxy,
-# dropping them leaves every rewrite unable to start a sandbox.
+# never adds wholesale -- it names its files one by one. Proxy variables stay.
 umask 077
 env | python3 -c '
 import sys

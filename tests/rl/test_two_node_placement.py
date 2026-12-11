@@ -556,8 +556,6 @@ def _slurm_env(**extra):
 
 
 def test_launch_slurm_refuses_to_run_without_a_root():
-    """Without TRL_RUN_DIR the trainer writes no signals: evolution would be
-    off without a word, so a launch with no root stops before any worker."""
     import subprocess
     from pathlib import Path
 
@@ -592,4 +590,4 @@ def test_launch_slurm_puts_the_run_under_the_root(tmp_path):
         text=True,
         check=True,
     )
-    assert "TRL_RUN_DIR=<unset: fixed-task RL" in res.stdout
+    assert "TRL_RUN_DIR=<unset: no evolution>" in res.stdout

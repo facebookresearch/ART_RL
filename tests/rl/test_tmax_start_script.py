@@ -168,11 +168,7 @@ def test_missing_checkpoint_root_is_refused_before_anything_starts(starter, tmp_
     run, state, suffix = starter
     config = tmp_path / "run.env"
     config.write_text(
-        "".join(
-            line
-            for line in config.read_text().splitlines(True)
-            if not line.startswith("TRL_CKPT_ROOT=")
-        )
+        "".join(line for line in config.read_text().splitlines(True) if not line.startswith("TRL_CKPT_ROOT="))
     )
     (tmp_path / "trace").touch()
     result, trace = run(TRL_CKPT_ROOT="", SWE_CKPT_FOLDER="", RL_RESUME_FROM="")

@@ -48,8 +48,9 @@ test -x "$TRL_BASE/bin/jq"
 EVO=$TRL_TT/evolve
 # shellcheck source=unit_name.sh
 . "$HERE/unit_name.sh"
-TRAIN_UNIT=train-$(art_rl_unit_suffix "$TRL_BASE")
-EVOLVE_UNIT=evolve-$(art_rl_unit_suffix "$TRL_BASE")
+UNIT_SUFFIX=$(art_rl_unit_suffix "$TRL_BASE")
+TRAIN_UNIT=train-$UNIT_SUFFIX
+EVOLVE_UNIT=evolve-$UNIT_SUFFIX
 systemctl --user show-environment >/dev/null
 for unit in "$TRAIN_UNIT" "$EVOLVE_UNIT"; do
     if systemctl --user is-active --quiet "$unit"; then
