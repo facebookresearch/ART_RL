@@ -38,6 +38,9 @@ def test_provider_capture_preserves_results_and_excludes_discovery_secrets(
     async def run():
         requests = []
         origin = ""
+        # A stalled reply waits on this rather than a sleep, so the collection
+        # timeout is what ends it however slow the host is.
+        stall = asyncio.Event()
 
         async def handle(request):
             requests.append(request.path)
@@ -68,7 +71,7 @@ def test_provider_capture_preserves_results_and_excludes_discovery_secrets(
                 return web.json_response([{"body": "daemon failure"}])
             if request.path.endswith("/traces"):
                 if mode == "timeout":
-                    await asyncio.sleep(1)
+                    await stall.wait()
                 if mode in ("pages", "stalled", "page_failure", "page_timeout"):
                     page = int(request.query["page"])
                     assert int(request.query["offset"]) == (page - 1) * 2
@@ -76,7 +79,7 @@ def test_provider_capture_preserves_results_and_excludes_discovery_secrets(
                     if page > 1 and mode == "page_failure":
                         return web.json_response({"message": "unavailable"}, status=503)
                     if page > 1 and mode == "page_timeout":
-                        await asyncio.sleep(1)
+                        await stall.wait()
                     if page > 1 and mode == "pages":
                         items = [{"traceId": "c"}]
                     return web.json_response(items)
@@ -104,7 +107,7 @@ def test_provider_capture_preserves_results_and_excludes_discovery_secrets(
             ),
         )
         if mode in ("timeout", "page_timeout"):
-            monkeypatch.setattr(diagnostics, "_COLLECTION_TIMEOUT_SEC", 0.1)
+            monkeypatch.setattr(diagnostics, "_COLLECTION_TIMEOUT_SEC", 2)
         if mode == "large":
             monkeypatch.setattr(diagnostics, "_RESPONSE_LIMIT_BYTES", 1024)
         if mode in ("pages", "stalled", "page_failure", "page_timeout"):
@@ -118,6 +121,7 @@ def test_provider_capture_preserves_results_and_excludes_discovery_secrets(
                 ValueError("failed"),
             )
         finally:
+            stall.set()
             await runner.cleanup()
         raw = (tmp_path / "sb.json").read_text()
         assert "private-key" not in raw and "config-secret" not in raw
