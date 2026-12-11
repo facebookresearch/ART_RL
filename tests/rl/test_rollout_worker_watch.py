@@ -13,13 +13,38 @@ import asyncio
 import faulthandler
 import logging
 import os
+import subprocess
+import sys
 import time
+from pathlib import Path
 from types import SimpleNamespace
+
+import pytest
 
 from backbone.torchtitan.rl.actors.rollout_worker import RolloutWorker
 from backbone.torchtitan.rl.controller import Controller
 
 
+_IN_CHILD = "TT_STALL_DUMP_TEST_CHILD"
+
+
+def test_stalled_loop_dump_runs_in_a_fresh_process():
+    """faulthandler's timer reads every thread's frames without the GIL. In the
+    full suite the process carries threads left by earlier tests, and a dump
+    racing one of them has segfaulted the whole run, so the dump test runs in a
+    process of its own."""
+    test = f"{Path(__file__).resolve()}::test_stalled_loop_dumps_stacks_and_reports_them_once_it_recovers"
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-o", "addopts=", test],
+        env={**os.environ, _IN_CHILD: "1"},
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.skipif(not os.environ.get(_IN_CHILD), reason="run by the fresh-process test above")
 def test_stalled_loop_dumps_stacks_and_reports_them_once_it_recovers(caplog):
     worker = SimpleNamespace(
         config=SimpleNamespace(rollout_worker_ping_timeout_sec=0.4),
