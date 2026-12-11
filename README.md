@@ -128,12 +128,7 @@ Paper: [ART-RL: Adaptively Rewriting Tasks Online for Agentic RL](https://yichua
    art-rl prepare-tb2 --out /abs/tb2_1_eval.jsonl
    TRL_VENV=$PWD/tmax/runbook/.venv art-rl eval --out /abs/evals/step-100 --data /abs/tb2_1_eval.jsonl --model /abs/Qwen3.5-9B
    ```
-3. **Get the seed tasks** (the 1,247 tasks the paper trained on; public Hugging Face snapshots, no token needed). `repro_9b.sh` runs this for you; to build it on its own:
-   ```bash
-   python evolve/data_release.py build --config evolve/data_cf1247.json --out ./data/prepared
-   ```
-   The release's `mix.jsonl` SHA256 is `5b5d3e59bd001b0085c42cd015626a4ecc542042cd45562e09e92b0c798cae45`, the same file the paper's runs read.
-4. **Train with task evolution on** (install the CUDA 13.0 env via `uv sync --project tmax/runbook`). The launch scripts prepare the seed tasks and the experiment root, start the evolve loop, and start training together:
+3. **Train with task evolution on** (install the CUDA 13.0 env via `uv sync --project tmax/runbook`). The launch scripts prepare the seed tasks and the experiment root, start the evolve loop, and start training together:
    ```bash
    bash tmax/runbook/repro_9b.sh --root /abs/exp/qwen35-9b --venv /abs/venv \
        --model /abs/Qwen3.5-9B --ckpt-root /abs/local-ckpt --dry-run   # then drop --dry-run
