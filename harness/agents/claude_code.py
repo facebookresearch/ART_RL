@@ -1,0 +1,509 @@
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+# All rights reserved.
+#
+# This source code is licensed under the BSD-style license found in the
+# LICENSE file in the root directory of this source tree.
+
+"""Claude Code coding-agent runner over the ``Sandbox`` contract.
+
+This is the pluggable *harness*: an unmodified Claude Code CLI binary runs headless
+inside a sandbox and is pointed at our on-box Anthropic adapter (which serves the
+trained policy and captures every turn as training tokens). The harness itself is
+agent-agnostic plumbing -- swapping Claude Code for another CLI that speaks an
+OpenAI/Anthropic-compatible API is a matter of a different run command.
+
+Responsibilities:
+  - ``boot_agent_sandbox``: create a fresh sandbox from the task image and install
+    the Claude Code CLI by downloading the self-contained binary from its CDN
+    inside the sandbox (no-op if the image already ships it).
+  - ``ensure_agent_user``: create an unprivileged ``agent`` user that owns workdir.
+  - ``run_claude_code``: write the problem statement, (for Daytona) start the
+    file-relay bridge, spawn ``claude -p`` pointed at the adapter, poll a done
+    marker, and dump the agent trajectory.
+  - ``git_diff``: capture the agent's patch for grading.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import shlex
+import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from harness.agents.spec import (
+    AgentRun,
+    AgentTask,
+    register_agent,
+)
+from harness.sandbox import (
+    DaytonaSandbox,
+    make_sandbox,
+    Sandbox,
+    SandboxIssue,
+    SandboxIssueTracker,
+)
+
+logger = logging.getLogger(__name__)
+
+SWE_BOOT_CONCURRENCY = int(os.environ.get("SWE_BOOT_CONCURRENCY", "8"))
+SWE_BOOT_RETRIES = int(os.environ.get("SWE_BOOT_RETRIES", "2"))
+# Claude Code CDN (GCS): the self-contained ``linux-x64/claude`` binary is fetched
+# from here INSIDE the sandbox (its own fast egress) instead of uploaded from the
+# controller. ``{CDN}/stable`` -> version; ``{CDN}/{version}/linux-x64/claude`` ->
+# binary. Matches the official Claude Code CDN layout.
+CLAUDE_CDN = os.environ.get(
+    "SWE_CLAUDE_CDN",
+    "https://storage.googleapis.com/"
+    "claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819/claude-code-releases",
+)
+CC_PROMPT = os.environ.get(
+    "SWE_CC_PROMPT",
+    "Read PROBLEM_STATEMENT.md in the current directory and resolve the issue. "
+    "Edit source files only (do NOT touch tests). After editing, run the relevant "
+    "tests to verify your fix passes. Use the project's OWN interpreter to run "
+    "code/tests (e.g. `.venv/bin/python -m pytest ...` from the repo root), NOT "
+    "the system `python3` (it lacks the repo's dependencies). Do NOT modify "
+    "PROBLEM_STATEMENT.md and do NOT commit. When finished, print a one-line "
+    "summary and exit.",
+)
+
+# Trajectory lives under HOME, outside the repo workdir, so the agent cannot Read
+# its own huge trajectory mid-run and blow its context.
+_TRAJ_PATH = "/home/agent/claude_code_trajectory.jsonl"
+
+# Anthropic model name the adapter answers to; arbitrary (the adapter ignores it).
+ADAPTER_MODEL_NAME = "titan-actor"
+
+
+def cdn_install_script(version: str = "stable", platform: str = "linux-x64") -> str:
+    """Shell script that downloads the self-contained Claude Code binary from
+    ``CLAUDE_CDN`` into /usr/local/bin/claude and prints its version.
+
+    ``version`` is a release or ``"stable"`` (the channel's current one);
+    ``platform`` is the CDN's platform directory, which may be a shell
+    expression. The source of truth for every harness that installs Claude Code
+    from the CDN (``install_toolchain`` here, ``claude_code_terminal``)."""
+    resolve = (
+        f"ver=$(curl -fsSL {CLAUDE_CDN}/stable)\n"
+        if version == "stable"
+        else f"ver={shlex.quote(version)}\n"
+    )
+    return (
+        "set -e\n"
+        + resolve
+        + f'curl -fsSL -o /usr/local/bin/claude "{CLAUDE_CDN}/$ver/{platform}/claude"\n'
+        "chmod 0755 /usr/local/bin/claude\n"
+        "claude --version\n"
+    )
+
+
+def relay_client_env() -> dict[str, str]:
+    """Claude Code client settings for reaching the adapter: no non-essential
+    traffic, betas or attribution header, and -- because the Daytona file relay
+    delivers the reply in one shot after the whole generation -- no client
+    timeout or retry while it waits (no incremental bytes until generation
+    ends). Read at call time. The source of truth for every Claude Code harness
+    (``run_claude_code`` here, ``claude_code_terminal``)."""
+    return {
+        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+        "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS": "1",
+        "CLAUDE_CODE_ATTRIBUTION_HEADER": "0",
+        "API_TIMEOUT_MS": os.environ.get("SWE_API_TIMEOUT_MS", "900000"),
+        "API_FORCE_IDLE_TIMEOUT": "0",
+        "CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK": "1",
+    }
+
+_BOOT_SEM: asyncio.Semaphore | None = None
+
+
+@asynccontextmanager
+async def boot_agent_sandbox(
+    image: str,
+    *,
+    dockerfile: str | None = None,
+    build_context: dict[str, str] | None = None,
+    install_claude: bool = True,
+    cpu: int | None = None,
+    memory: int | None = None,
+    disk_gb: int | None = None,
+    issue_tracker: SandboxIssueTracker | None = None,
+    failure_diagnostics_dir: Path | None = None,
+    labels: dict[str, str] | None = None,
+    sandbox_options: dict | None = None,
+    compose: dict | None = None,
+) -> AsyncIterator[Sandbox]:
+    """Boot a fresh sandbox, optionally installing the Claude Code toolchain.
+
+    Creates the sandbox from the task image (backend chosen by
+    ``TT_SANDBOX_BACKEND``), retries transient boot failures, and closes the
+    sandbox when the caller leaves the context. When ``install_claude`` is True
+    (the default, for the in-sandbox Claude Code agent) it also installs the
+    Claude Code CLI by downloading the self-contained binary from its CDN INSIDE
+    the sandbox. host_loop agents drive the sandbox with bash directly and never
+    invoke the CLI, so they pass ``install_claude=False`` -- this skips the curl
+    download, which fails on images without curl (e.g. the tmax task images).
+
+    ``dockerfile`` carries a task's Dockerfile text for corpora that ship no
+    published image; the backend builds it instead of pulling ``image``.
+    ``build_context`` carries that Dockerfile's COPY sources as {relpath: base64}.
+    ``labels`` are stamped on the cloud sandbox beside the harness's owner label,
+    so a failed create can be traced back to its task from the console.
+
+    ``sandbox_options`` (gpu, gpu_type, target, network_block_all) and
+    ``compose`` (a docker-compose task, booted as ``DaytonaComposeSandbox`` with
+    ``image``/``dockerfile`` as its main service) come from a Terminal-Bench 4
+    row that declares them; a caller that passes neither boots exactly what it
+    booted before they existed.
+    """
+    global _BOOT_SEM
+    if _BOOT_SEM is None:
+        _BOOT_SEM = asyncio.Semaphore(SWE_BOOT_CONCURRENCY)
+
+    tracker = issue_tracker or SandboxIssueTracker()
+    sb = None
+    last_err: Exception | None = None
+    for attempt in range(SWE_BOOT_RETRIES):
+        if compose is not None:
+            from harness.sandbox.compose import (
+                DaytonaComposeSandbox,
+            )
+
+            cand = DaytonaComposeSandbox(
+                **compose,
+                main_image=image,
+                main_dockerfile=dockerfile,
+                main_build_context=build_context,
+                cpu=cpu,
+                memory=memory,
+                disk_gb=disk_gb,
+                issue_tracker=tracker,
+                failure_diagnostics_dir=failure_diagnostics_dir,
+                labels=labels,
+                target=(sandbox_options or {}).get("target"),
+            )
+        else:
+            cand = make_sandbox(
+                image,
+                dockerfile=dockerfile,
+                build_context=build_context,
+                cpu=cpu,
+                memory=memory,
+                disk_gb=disk_gb,
+                issue_tracker=tracker,
+                failure_diagnostics_dir=failure_diagnostics_dir,
+                labels=labels,
+                **(sandbox_options or {}),
+            )
+        num_issues_before = tracker.num_events
+        try:
+            async with _BOOT_SEM:
+                await cand.__aenter__()
+                try:
+                    if install_claude:
+                        await install_toolchain(cand)
+                except BaseException as error:
+                    await cand.__aexit__(type(error), error, error.__traceback__)
+                    raise
+            sb = cand
+            break
+        except Exception as e:
+            last_err = e
+            if tracker.num_events == num_issues_before:
+                tracker.record(
+                    SandboxIssue(
+                        provider="harness",
+                        kind=(
+                            "provision_failed"
+                            if attempt + 1 >= SWE_BOOT_RETRIES
+                            else "provision_retry"
+                        ),
+                        phase="provision",
+                        recovered=attempt + 1 < SWE_BOOT_RETRIES,
+                        error_type=type(e).__name__,
+                        message=" ".join(str(e).split())[:1000],
+                        sandbox_id=cand.sandbox_id,
+                        attempt=attempt + 1,
+                        max_attempts=SWE_BOOT_RETRIES,
+                    )
+                )
+            context = tracker.context
+            logger.warning(
+                "[claude_code] provision failed "
+                "instance_id=%s group_id=%s rollout_id=%s image=%s "
+                "sandbox_id=%s attempt=%d/%d: %s: %s",
+                context.instance_id,
+                context.group_id,
+                context.rollout_id,
+                image,
+                cand.sandbox_id,
+                attempt + 1,
+                SWE_BOOT_RETRIES,
+                type(e).__name__,
+                str(e)[:200],
+            )
+            await asyncio.sleep(1 + attempt)
+    if sb is None:
+        assert last_err is not None
+        raise last_err
+    try:
+        yield sb
+    except BaseException as error:
+        await sb.__aexit__(type(error), error, error.__traceback__)
+        raise
+    else:
+        await sb.__aexit__(None, None, None)
+
+
+async def install_toolchain(sb: Sandbox) -> None:
+    """Install Claude Code by downloading the self-contained CDN binary INSIDE the
+    sandbox in one exec (sandbox egress is fast; avoids uploading a ~76MB tarball
+    over a slow link). No-op if claude already present.
+    """
+    ec, _, _ = await sb.exec("claude --version", user="root", timeout=60, check=False)
+    if ec == 0:
+        return
+    await sb.exec(
+        cdn_install_script(),
+        user="root",
+        timeout=300,
+        check=True,
+    )
+
+
+async def ensure_agent_user(sb: Sandbox, workdir: str) -> None:
+    """Create the unprivileged 'agent' user that owns workdir + can git diff.
+
+    A pre-seeded settings file pre-acks bypass-permissions so claude-code starts
+    headless without an onboarding prompt.
+    """
+    await sb.exec(
+        f"id agent >/dev/null 2>&1 || useradd -m -s /bin/bash agent && "
+        f"chown -R agent:agent /home/agent {workdir} && "
+        f"git config --system --add safe.directory '*' && id agent && "
+        f"mkdir -p /home/agent/.claude && "
+        f'echo \'{{"hasCompletedOnboarding": true, "bypassPermissionsModeAccepted": true}}\' '
+        f"| tee /home/agent/.claude.json /home/agent/.claude/settings.json > /dev/null && "
+        f"chown -R agent:agent /home/agent/.claude /home/agent/.claude.json",
+        user="root",
+        check=True,
+        timeout=60,
+    )
+    # R2E images keep the repo interpreter under /root (uv-managed venv symlinked
+    # into /root/.local), which the unprivileged 'agent' user cannot traverse or
+    # exec -> claude's own `.venv/bin/python` test runs fail. Grant read+exec so
+    # the agent can self-verify with the project's python. Best-effort.
+    await sb.exec(
+        "[ -d /root/.local ] && chmod a+rx /root && chmod -R a+rX /root/.local || true",
+        user="root",
+        check=False,
+        timeout=120,
+    )
+
+
+async def apply_pre_commands(
+    sb: Sandbox, workdir: str, pre: list[str] | str, *, user: str = "agent"
+) -> None:
+    """Run dataset ``pre_commands`` (e.g. ``git checkout <base_sha> -f``).
+
+    Keeps the work sandbox baseline aligned with eval; skipping in the work sandbox
+    would make the model's diff context mismatch the eval base -> apply failures.
+    """
+    body = (
+        pre.replace("\\n", "\n")
+        if isinstance(pre, str)
+        else "\n".join(c for c in (pre or []) if c)
+    )
+    pre_path = f"{workdir}/__cagent_pre__.sh"
+    await sb.write_file(pre_path, "set -e\n" + body, user=user)
+    await sb.exec(
+        f"chmod 755 {pre_path} && cd {workdir} && bash {pre_path}",
+        user=user,
+        check=False,
+        timeout=600,
+    )
+
+
+async def run_claude_code(
+    sb: Sandbox,
+    *,
+    workdir: str,
+    session_id: str,
+    adapter_url: str,
+    time_budget_sec: int,
+    problem_statement: str = "",
+    pre_commands: list[str] | str | None = None,
+    prompt: str | None = None,
+) -> int:
+    """Prepare the SWE workspace, write PROBLEM_STATEMENT.md, then run Claude Code.
+
+    For a Daytona sandbox (which cannot dial back to an inbound-firewalled box),
+    start the file-relay bridge and point claude at the in-sandbox proxy instead of
+    the unreachable host URL. Returns the agent process exit code (``-2`` on budget
+    exceeded).
+    """
+    await ensure_agent_user(sb, workdir)
+    if pre_commands:
+        await apply_pre_commands(sb, workdir, pre_commands)
+    await sb.write_file(
+        f"{workdir}/PROBLEM_STATEMENT.md", problem_statement or "", user="agent"
+    )
+
+    bridge = None
+    cc_adapter_url = adapter_url
+    if isinstance(sb, DaytonaSandbox):
+        from harness.sandbox import start_bridge
+
+        bridge = await start_bridge(sb, adapter_url)
+        cc_adapter_url = bridge.local_url
+    try:
+        rc = await _spawn_claude_code(
+            sb,
+            workdir=workdir,
+            session_id=session_id,
+            adapter_url=cc_adapter_url,
+            prompt=prompt or CC_PROMPT,
+            time_budget_sec=time_budget_sec,
+        )
+        # Pull claude-code's stream-json trajectory out before the sandbox dies so
+        # the human-readable agent trace (Read/Edit/Bash/tool turns) survives.
+        await dump_trajectory(sb, workdir, session_id)
+        return rc
+    finally:
+        if bridge is not None:
+            await bridge.stop()
+
+
+async def dump_trajectory(sb: Sandbox, workdir: str, session_id: str) -> None:
+    """Best-effort copy of ``claude_code_trajectory.jsonl`` from the sandbox to
+    ``SWE_TRAJECTORY_DUMP_DIR`` on the host. No-op if the dir is unset."""
+    dump_dir = os.environ.get("SWE_TRAJECTORY_DUMP_DIR", "")
+    if not dump_dir:
+        return
+    try:
+        traj = await sb.read_file(_TRAJ_PATH, user="agent")
+        if not (traj or "").strip():
+            return
+        os.makedirs(dump_dir, exist_ok=True)
+        safe = session_id.replace("/", "_")
+        path = os.path.join(dump_dir, f"{safe}.jsonl")
+        with open(path, "w") as f:
+            f.write(traj)
+        logger.info("[claude_code] trajectory dumped: %s (%d bytes)", path, len(traj))
+    except Exception as e:
+        logger.warning("[claude_code] trajectory dump failed: %s", e)
+
+
+async def _spawn_claude_code(
+    sb: Sandbox,
+    *,
+    workdir: str,
+    session_id: str,
+    adapter_url: str,
+    prompt: str,
+    time_budget_sec: int,
+) -> int:
+    """Spawn claude-code detached + poll a done-marker file.
+
+    A gateway may reset a long-lived foreground exec, so the launcher writes the
+    exit code into a marker file that we poll every 5s via short RPCs (which also
+    keeps the sandbox alive against idle GC).
+    """
+    done = f"{workdir}/.cagent_done"
+    launcher = f"{workdir}/.cagent_run.sh"
+    traj = _TRAJ_PATH
+
+    launcher_body = (
+        "#!/bin/bash\n"
+        f"cd {workdir}\n"
+        "export HOME=/home/agent\n"
+        f"/usr/local/bin/claude -p {json.dumps(prompt)} "
+        "--permission-mode bypassPermissions "
+        "--output-format stream-json --include-partial-messages "
+        "--include-hook-events --verbose "
+        f"{os.environ.get('SWE_CLAUDE_EXTRA_ARGS', '').strip()} "
+        f"2>&1 | tee {shlex.quote(traj)}\n"
+        f"echo $? > {done}\n"
+    )
+    await sb.write_file(launcher, launcher_body, user="agent")
+    await sb.exec(f"chmod +x {launcher}", user="agent", timeout=30)
+
+    env = {
+        "ANTHROPIC_BASE_URL": adapter_url,
+        "ANTHROPIC_AUTH_TOKEN": session_id,
+        "ANTHROPIC_MODEL": ADAPTER_MODEL_NAME,
+        **relay_client_env(),
+    }
+    env_keys = ",".join(env.keys())
+    await sb.exec(
+        f"runuser -u agent --whitelist-environment={env_keys}"
+        f" -- bash -c 'setsid {launcher} < /dev/null > /dev/null 2>&1 &'",
+        user="root",
+        env=env,
+        timeout=30,
+        check=True,
+    )
+
+    deadline = time.time() + time_budget_sec
+    exit_code = -2  # convention: -2 = budget exceeded
+    while time.time() < deadline:
+        await asyncio.sleep(5)
+        ec, out, _ = await sb.exec(
+            f"test -f {done} && cat {done}", user="agent", timeout=15, check=False
+        )
+        if ec == 0:
+            try:
+                exit_code = int((out or "").strip() or "-1")
+            except ValueError:
+                exit_code = -1
+            break
+    return exit_code
+
+
+async def git_diff(
+    sb: Sandbox, workdir: str, *, tracked_only: bool = False, user: str = "agent"
+) -> str:
+    """Capture the agent's patch.
+
+    ``tracked_only=True`` skips ``git add -N .`` so pre-existing untracked
+    environment artifacts (e.g. R2E images carry ``datasets/``, ``install.sh``,
+    ``run_tests.sh`` in the working tree) are not captured as spurious new-file
+    sections that would break ``git apply`` in the evaluator.
+    """
+    add = "" if tracked_only else "git add -N . && "
+    cmd = (
+        f"cd {workdir} && {add}"
+        f"git diff -- . ':(exclude)PROBLEM_STATEMENT.md' "
+        f"':(exclude)claude_code_trajectory.jsonl' "
+        f"':(exclude).cagent_done' ':(exclude).cagent_run.sh' "
+        f"':(exclude)__cagent_pre__.sh'"
+    )
+    _, out, _ = await sb.exec(cmd, user=user, timeout=120)
+    return out
+
+
+async def claude_code_agent(task: AgentTask) -> AgentRun:
+    """``run_claude_code`` behind the AgentTask/AgentRun contract."""
+    turns = await run_claude_code(
+        task.sandbox,
+        workdir=task.workdir,
+        session_id=task.session_id,
+        adapter_url=task.adapter.url,
+        time_budget_sec=task.time_budget_sec,
+        problem_statement=task.instruction,
+        pre_commands=task.pre_commands,
+    )
+    # The CLI reports no submit signal; see AgentRun.submitted on why that is None
+    # rather than False.
+    return AgentRun(
+        turns=max(turns, 0),
+        submitted=None,
+        finish_reason="error" if turns < 0 else "unknown",
+    )
+
+
+register_agent("claude_code", claude_code_agent)

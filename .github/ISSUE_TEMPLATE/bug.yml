@@ -1,0 +1,68 @@
+name: Bug Report
+description: Report a reproducible bug in ART-RL
+labels: ["bug"]
+
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      description: Which part of ART-RL is affected?
+      options:
+        - TorchTitan backbone
+        - Tinker backbone
+        - Evolve loop
+        - Harness & Sandbox
+        - Packaging & CLI
+        - Docs
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Bug description
+      description: Provide a clear and concise description of what happened and what you expected.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Command & reproduction steps
+      description: Exact command (`art-rl ...`, launcher script, or pytest invocation), flags, and any relevant config/environment overrides.
+      placeholder: |
+        art-rl test rl
+        # or launcher invocation & key env overrides (redact all secrets)
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Commit SHA (`git rev-parse --short HEAD`), Python version, CUDA / GPU model (or CPU/macOS), and OS.
+      placeholder: |
+        - Commit SHA:
+        - Python: 3.12.x
+        - OS: Ubuntu 22.04 / macOS 15.x
+        - Hardware / CUDA: CPU-only (or e.g. 8x B300, CUDA 13.x)
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / traceback
+      description: Paste relevant logs or stack traces (ensure all API keys and tokens are removed).
+      render: shell
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Pre-submission check
+      options:
+        - label: I have redacted all API keys, tokens, and credentials (`DAYTONA_API_KEY`, `TINKER_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, HF tokens).
+          required: true

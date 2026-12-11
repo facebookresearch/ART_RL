@@ -1,0 +1,9 @@
+# Corpus data is not tracked: it is published on the Hugging Face Hub.
+data/
+results/*.jsonl
+results/contamination/inputs/
+results/contamination/embeddings.npz
+logs/
+tmp/
+.synth_env
+__pycache__/

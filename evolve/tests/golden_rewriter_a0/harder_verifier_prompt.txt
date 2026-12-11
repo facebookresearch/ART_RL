@@ -1,0 +1,36 @@
+The task in this package was revised through a change to its
+requirements or workflow. Write the verifier for the task as the
+instruction states it, changing the inherited checks only where the revision
+changed the task: a retained requirement keeps its inherited check at the same
+strictness (AGENTS.md says why). A check that an empty or no-op submission
+passes is a defect: repair it only by checking a deliverable the instruction
+states, by the property it states; where that needs an interface the
+instruction does not state, report it as BLOCKED (AGENTS.md says how).
+
+You are shown the instruction, `environment/`, and the previous revision's
+verifier at `tests/test_state.py` -- the one the task had before this change, not a
+draft by whoever changed the task. The original seed had 1
+assertions. You are not shown the reference solution, on purpose; AGENTS.md says
+why. Keep every inherited check whose requirement the revised instruction still
+makes; correct or remove one whose requirement the instruction changed or
+removed; add what the new requirement needs. Use at most 5
+assertions above the original seed count, each satisfiable by an agent that has
+read only the instruction and explored the container. Where the instruction
+leaves a name open, check the value. Write `run/verifier-changes.md`: which
+inherited checks you kept, changed or removed, and which you added, one line
+each with the instruction sentence it rests on.
+
+Then do the task yourself through `./sandbox exec`, the way the instruction
+describes it, and `./sandbox grade`: it must pass. `./sandbox reset` and grade
+the untouched workspace: it must fail. Save the correct script, a separate
+single-error script for each independently falsifiable clause of the changed
+requirement, and their cases contract under run/verifier-probes as AGENTS.md
+specifies. The caller replays every script in a fresh Daytona environment before
+accepting your verifier; each wrong script must execute successfully and then
+fail grading.
+
+Budget: this session is ended at <CLOCK>,
+whatever state the files are in, and a session that ends that way is discarded
+whole. `reset` and `check` build the image and take minutes each;
+`./sandbox exec` takes seconds. Plan for two or three checks, not for guessing.
+This is a hardening. If it only withdraws guidance or shipped help and the existing verifier still fully checks every requirement, keep it unchanged and validate it.

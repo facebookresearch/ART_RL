@@ -1,0 +1,75 @@
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+# All rights reserved.
+#
+# This source code is licensed under the BSD-style license found in the
+# LICENSE file in the root directory of this source tree.
+
+"""
+Unified approach for running TorchTitan models with vLLM inference.
+
+To register TorchTitan models with vLLM:
+    from torchtitan.components.checkpoint import CheckpointManager
+    from backbone.torchtitan.rl.models.vllm_registry import register_to_vllm
+
+    # Standalone inference (loads HF weights):
+    register_to_vllm(
+        model_spec,
+        parallelism=parallelism_config,
+        compile_config=compile_config,
+        checkpoint_config=CheckpointManager.Config(
+            enable=True,
+            initial_load_in_hf=True,
+            initial_load_path="/path/to/hf/checkpoint",
+        ),
+    )
+
+    # RL loop (skip HF loading, weights from TorchStore):
+    register_to_vllm(
+        model_spec,
+        parallelism=parallelism_config,
+        compile_config=compile_config,
+        checkpoint_config=CheckpointManager.Config(enable=False),
+    )
+"""
+
+import os
+import sys
+import warnings
+from typing import TYPE_CHECKING
+
+# Avoid memory fragmentation and peak reserved memory increasing over time
+# To overwrite, set PYTORCH_CUDA_ALLOC_CONF=expandable_segments:False
+if "PYTORCH_CUDA_ALLOC_CONF" not in os.environ:
+    if "torch" in sys.modules:
+        warnings.warn(
+            "The 'torch' module has already been imported. "
+            "Setting PYTORCH_CUDA_ALLOC_CONF may not have an effect."
+            "For best results, set PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True before importing 'torch'."
+        )
+    os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
+
+if TYPE_CHECKING:
+    from backbone.torchtitan.rl.models.vllm_registry import register_to_vllm
+    from backbone.torchtitan.rl.models.vllm_wrapper import VLLMModelWrapper
+
+
+def __getattr__(name: str):
+    # Sandbox-only processes do not need to initialize the training stack.
+    if name == "register_to_vllm":
+        from backbone.torchtitan.rl.models.vllm_registry import register_to_vllm
+
+        value = register_to_vllm
+    elif name == "VLLMModelWrapper":
+        from backbone.torchtitan.rl.models.vllm_wrapper import VLLMModelWrapper
+
+        value = VLLMModelWrapper
+    else:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    globals()[name] = value
+    return value
+
+
+__all__ = [
+    "VLLMModelWrapper",
+    "register_to_vllm",  # Export register function for manual use
+]

@@ -1,0 +1,66 @@
+# art-rl
+
+> Reinforcement learning for terminal agents, with a task set that evolves during training. A
+> trainer scores groups of rollouts in per-task containers; a second process reads the groups that
+> carry no gradient, rewrites those tasks harder or easier, validates each rewrite and publishes a
+> new training mix, which the trainer picks up mid-run. The two share nothing but files under one
+> experiment root.
+
+Links are paths inside this repository. Editable install on Python 3.12+ (`uv pip install -e ".[dev]"`,
+plus optional `.[tinker]` and `.[evolve]`) exposes `art_rl`, `backbone`, `harness`, `tmax`, and
+vendored `torchtitan` (`backbone/torchtitan/core/torchtitan`) with zero manual `PYTHONPATH`, and
+installs the `art-rl` CLI (`info`, `test`, `tinker`, `evolve`, `eval`, `train`, `prepare-tb2`).
+`backbone/tinker/` is CPU/macOS-compatible (cloud LoRA RL, no local GPU wheels). Full TorchTitan
+training and Terminal-Bench 2.1 evaluation run on Linux x86_64 / CUDA 13.0 via the isolated
+lockfile in `tmax/runbook/` and require GPUs and `DAYTONA_API_KEY`; live rewriting in `evolve/`
+requires `DAYTONA_API_KEY` and a rewriter model.
+
+## Start here
+
+- [README.md](README.md): overview, Terminal-Bench 2.1 results, architecture figure, 60-second
+  install, `art-rl` CLI, Tinker cloud RL smoke test, and evolve quickstart.
+- [docs/README.md](docs/README.md): full documentation hub indexing every guide, contract, and
+  runbook in the repository.
+- [CLAUDE.md](CLAUDE.md): the map for an agent working in the tree, the one-way import rule,
+  `art-rl` CLI commands, and what must not be edited (`_HARNESS_FILES`, vendored core, prompts).
+- [docs/INTERFACES.md](docs/INTERFACES.md): the contract to import at each package boundary.
+- [evolve/CLAUDE.md](evolve/CLAUDE.md): design principles and decision boundaries for the
+  rewrite loop.
+- [tmax/LAYOUT.md](tmax/LAYOUT.md): the on-disk contract between the trainer and the loop — mix
+  versions, signals, rewrites, rollout records.
+
+## Packages
+
+- `art_rl/`: unified torch-free `art-rl` CLI (`cli.py`).
+- [evolve/README.md](evolve/README.md): the rewrite loop (`evolve/run_loop.py`, with legacy alias
+  `evolve/evolve_ondella.py`) and task-package utilities.
+- [tmax/README.md](tmax/README.md): the task environment, recipes, knobs, grading, and metrics.
+- [harness/README.md](harness/README.md): sandboxes, agent loops, and the shared generation
+  contract (`harness.generation`).
+- [backbone/README.md](backbone/README.md): the two trainers (`backbone/torchtitan/` including
+  vendored `core/`, and CPU/macOS-compatible [backbone/tinker/README.md](backbone/tinker/README.md)
+  with `smoke_alphabet_sort.py`).
+
+## Running something
+
+- [examples/math_tinker_free/README.md](examples/math_tinker_free/README.md): ART-RL on math
+  for $0 on Tinker's free tier, with only `TINKER_API_KEY` (`uv pip install -e ".[math]"`).
+- [tmax/EVOLVE_QUICKSTART.md](tmax/EVOLVE_QUICKSTART.md): a run with the loop, start to finish.
+- [tmax/runbook/REPRO_9B.md](tmax/runbook/REPRO_9B.md): reproducing the 9B ART-RL
+  paper run from pinned public seed data.
+- [tmax/README_TERMINALWORLD.md](tmax/README_TERMINALWORLD.md): the open-source entry point, with
+  nothing provisioned for you.
+- [tmax/runbook/README.md](tmax/runbook/README.md): starting a run on a host that has a profile.
+- [tmax/runbook/RUNBOOK.md](tmax/runbook/RUNBOOK.md): building the GPU environment from zero, full
+  environment-variable reference (section 6), and debugging a run.
+- [tmax/README_SEED_DATA.md](tmax/README_SEED_DATA.md): public seed corpora and turning them into
+  a training JSONL.
+- [evolve/RUNBOOK.md](evolve/RUNBOOK.md): operating the rewrite loop.
+
+## Governance & Optional
+
+- [CONTRIBUTING.md](CONTRIBUTING.md): dev setup, `art-rl test`, linting, PR checklist, and
+  `_HARNESS_FILES` stability.
+- [SECURITY.md](SECURITY.md): vulnerability reporting, sandbox isolation, and secret handling.
+- [tmax/GOAL.md](tmax/GOAL.md): experimental integrity and project goal.
+- [tmax/EVOLVE_LOOP.md](tmax/EVOLVE_LOOP.md): how one task moves through the loop.

@@ -1,0 +1,119 @@
+# ---- All project specifications ---- #
+[project]
+name = "art-rl"
+description = "Terminal-agent RL with an evolving task set, on TorchTitan and Tinker backbones"
+readme = "README.md"
+requires-python = ">=3.12"
+license = {file = "LICENSE"}
+keywords = ["pytorch", "reinforcement-learning", "agents", "terminal"]
+version = "0.1.0"
+# Ultra-light, torch-free core so `uv pip install -e .` works on macOS and CPU Linux
+# in seconds. Full GPU cluster training deps stay isolated in tmax/runbook/pyproject.toml
+# and tmax/runbook/uv.lock. Core TorchTitan is vendored under backbone/torchtitan/core
+# and exposed as top-level `torchtitan` via [tool.setuptools.package-dir].
+dependencies = []
+
+[project.optional-dependencies]
+evolve = [
+    "pyyaml",
+    "requests",
+    "tqdm",
+    "datasets",
+    "huggingface-hub",
+    "openai",
+    "anthropic",
+    "daytona>=0.203.0,<1.0",
+    "numpy",
+]
+tinker = [
+    "tinker",
+    "torch",
+    "transformers",
+    "datasets",
+    "numpy",
+    "einops",
+    "spmd-types",
+    "tyro",
+    "pyyaml",
+    "tensorboard",
+    "aiohttp",
+    "renderers @ git+https://github.com/PrimeIntellect-ai/renderers.git@2a7e77eb14dd2a1b26bafce580d17934d374faa2",
+]
+# examples/math_tinker_free: the Tinker backbone plus Inkling's chat format and a math-answer checker.
+math = [
+    "art-rl[tinker]",
+    "tml-renderers",
+    "math-verify",
+]
+dev = [
+    "pre-commit",
+    "pytest",
+    "pytest-cov",
+    "expecttest",
+    "flake8",
+    "Flake8-pyproject",
+    "pyrefly==0.45.1",
+]
+
+[project.scripts]
+art-rl = "art_rl.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/facebookresearch/ART_RL"
+Repository = "https://github.com/facebookresearch/ART_RL"
+Issues = "https://github.com/facebookresearch/ART_RL/issues"
+
+[tool.codespell]
+# Core TorchTitan's settings. Also skipped: the recorded artifacts excluded in
+# .pre-commit-config.yaml, the run environment's lock file, and the vendored core tree.
+skip = ["*.json", "*.patch", "*.lock", "*evolve/tests/golden_*", "*backbone/torchtitan/core"]
+ignore-words-list = ["assertin", "datas", "indx", "inpt", "mis", "nd", "socio-economic"]
+
+# ---- Explicit project build information ---- #
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.package-dir]
+"" = "."
+torchtitan = "backbone/torchtitan/core/torchtitan"
+
+[tool.setuptools.packages.find]
+where = [".", "backbone/torchtitan/core"]
+include = ["art_rl*", "backbone*", "harness*", "tmax*", "torchtitan*"]
+exclude = ["backbone.torchtitan.core*"]
+
+[tool.pytest.ini_options]
+addopts = ["--showlocals"]  # show local variables in tracebacks
+# The other suites (evolve/tests, tmax/test_*.py, backbone/torchtitan/tmax/test_*.py,
+# backbone/torchtitan/core/tests/unit_tests) run as separate pytest invocations: see
+# .github/workflows/unit_test_cpu.yaml or run `art-rl test all`.
+testpaths = ["tests/rl"]
+
+[tool.flake8]
+select = ["B", "C", "E", "F", "N", "NU", "P", "T4", "W", "B9", "TOR0", "TOR1", "TOR2"]
+max-line-length = 120
+ignore = [
+    "E203", "E305", "E402", "E501", "E721", "E741", "F405", "F821", "F841", "F999",
+    "W503", "W504", "C408", "E302", "W291", "E303", "N812", "N817", "E731", "N803", "N806",
+    "EXE001", "B007", "B008",
+]
+optional-ascii-coding = true
+exclude = [
+    "./.git",
+    "./docs",
+    "./build",
+    "./scripts",
+    "./venv",
+    "*.pyi",
+    ".pre-commit-config.yaml",
+    "*.md",
+    "./backbone/torchtitan/core",
+]
+
+[tool.pyrefly]
+# As before the move, the RL code is not type-checked, nor are the examples; core TorchTitan
+# lives under backbone/torchtitan/core.
+project-excludes = ["backbone", "harness", "tmax", "evolve", "examples", "**/tests/**"]
+replace-imports-with-any = ["torchao.*", "torchft", "torchvision.*", "deep_ep.*", "jinja2.*", "fla.*", "helion", "helion.*", "batch_invariant_ops", "torchcomms"]  # optional dependencies
+search-path = ["backbone/torchtitan/core"]

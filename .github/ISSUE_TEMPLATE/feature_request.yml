@@ -1,0 +1,43 @@
+name: Feature Request
+description: Propose a new capability, backbone integration, or improvement for ART-RL
+labels: ["enhancement"]
+
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      description: Which area of ART-RL does this proposal apply to?
+      options:
+        - TorchTitan backbone
+        - Tinker backbone
+        - Evolve loop
+        - Harness & Sandbox
+        - Packaging & CLI
+        - Docs
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Motivation & problem statement
+      description: Describe the workflow gap, limitation, or research need this feature addresses.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed design
+      description: Outline the desired CLI, API, configuration, or behavior (note any cross-layer considerations if relevant).
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered & additional context
+      description: Optional workarounds, related issues, or references.
+    validations:
+      required: false

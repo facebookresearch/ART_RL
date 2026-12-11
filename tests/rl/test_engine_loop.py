@@ -1,0 +1,276 @@
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+# All rights reserved.
+#
+# This source code is licensed under the BSD-style license found in the
+# LICENSE file in the root directory of this source tree.
+
+"""Unit tests for the generator engine loop's decision logic (`_decide_next_action`).
+
+Built on a bare `VLLMGenerator` (no vLLM engine) + a fake engine, so the loop's
+admit/pull/shutdown branching is tested without a GPU.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from types import SimpleNamespace
+
+from backbone.torchtitan.rl.actors.generator import (
+    CloseRequest,
+    GenerationRequest,
+    LoopAction,
+    ModelStateDictPullRequest,
+    RequestDispatcher,
+    SamplingConfig,
+    VLLMGenerator,
+)
+from backbone.torchtitan.rl.routing.intra_generator_router import (
+    IntraGeneratorRouter,
+)
+from backbone.torchtitan.rl.routing.strategies import (
+    LeastLoadedRoutingStrategy,
+    RoutingStrategy,
+    StickySessionRoutingStrategy,
+)
+
+
+def _bare_generator(
+    *,
+    close_requested: bool = False,
+    model_state_dict_pull_request: ModelStateDictPullRequest | None = None,
+    pending: list[GenerationRequest] | None = None,
+    inflight: bool = False,
+    dp_size: int = 1,
+    dp_routing_strategy: RoutingStrategy.Config | None = None,
+    overlap_weight_fetch: bool = False,
+    pending_weight_fetch: object | None = None,
+    pending_weight_fetch_version: int = 0,
+) -> VLLMGenerator:
+    # Bypass __init__ (which builds the vLLM engine); set only the loop's state.
+    # _decide_next_action delegates the in-flight check and routing to the
+    # dispatcher, so wire up a bare one (no engine / GPU needed here).
+    generator = object.__new__(VLLMGenerator)
+    generator._engine_loop_condition = asyncio.Condition()
+    generator._close_request = CloseRequest() if close_requested else None
+    generator._model_state_dict_pull_request = model_state_dict_pull_request
+    generator._queued_generation_requests = pending or []
+    generator._pending_abort_request_ids = []
+    # overlap_weight_fetch state. pending_weight_fetch is polled via .done() only, so a
+    # SimpleNamespace(done=lambda: ...) stands in for the real asyncio.Task.
+    generator.config = SimpleNamespace(overlap_weight_fetch=overlap_weight_fetch)
+    generator._pending_weight_fetch = pending_weight_fetch
+    generator._pending_weight_fetch_version = pending_weight_fetch_version
+    generator._request_dispatcher = RequestDispatcher(
+        rank=0,
+        parallelism=SimpleNamespace(
+            data_parallel_degree=dp_size, tensor_parallel_degree=1
+        ),
+        broadcast_group=None,
+        vllm_parallel_config=SimpleNamespace(
+            tensor_parallel_size=1,
+            data_parallel_size=dp_size,
+            data_parallel_rank=0,
+        ),
+        intra_generator_router=IntraGeneratorRouter.Config(
+            strategy=dp_routing_strategy or LeastLoadedRoutingStrategy.Config()
+        ),
+    )
+    # A registered-but-unresolved future models in-flight work (possibly in a peer DP rank).
+    if inflight:
+        generator._request_dispatcher._rank0_generation_futures = {"inflight": object()}
+    return generator
+
+
+def _request(
+    request_id: str = "r0",
+    *,
+    routing_session_id: str | None = None,
+) -> GenerationRequest:
+    return GenerationRequest(
+        request_id=request_id,
+        prompt_token_ids=[1, 2],
+        sampling=SamplingConfig(),
+        routing_session_id=routing_session_id or request_id,
+    )
+
+
+def test_closing_returns_close() -> None:
+    decision = asyncio.run(_bare_generator(close_requested=True)._decide_next_action())
+    assert decision.action is LoopAction.CLOSE
+
+
+def test_pull_takes_precedence_over_queued_requests() -> None:
+    request = _request()
+    pull = ModelStateDictPullRequest(version=5)
+    generator = _bare_generator(model_state_dict_pull_request=pull, pending=[request])
+    decision = asyncio.run(generator._decide_next_action())
+    assert (
+        decision.action is LoopAction.PULL_MODEL_STATE_DICT
+        and decision.pull_version == 5
+    )
+    # `_model_state_dict_pull_request` is NOT cleared at decide — the PULL_MODEL_STATE_DICT branch clears it after
+    # applying; the single-threaded loop can't re-decide before then, so the predicate won't re-fire.
+    assert generator._model_state_dict_pull_request is pull
+    assert generator._queued_generation_requests == [
+        request
+    ]  # NOT consumed — pull runs first
+
+
+def test_step_drains_the_queue() -> None:
+    request = _request()
+    generator = _bare_generator(pending=[request])
+    decision = asyncio.run(generator._decide_next_action())
+    # DP=1: a single DP rank holds the whole batch.
+    assert decision.action is LoopAction.STEP and decision.requests_per_dp_rank == [
+        [request]
+    ]
+    assert generator._queued_generation_requests == []  # drained into the decision
+    assert generator._request_dispatcher._rank0_dp_router is None
+
+
+def test_step_with_empty_queue_when_only_in_flight_work_remains() -> None:
+    # No queue, no pull, but a registered future means a request is still in flight
+    # (possibly in a peer DP rank), so rank 0 must keep issuing STEP.
+    decision = asyncio.run(_bare_generator(inflight=True)._decide_next_action())
+    assert decision.action is LoopAction.STEP and decision.requests_per_dp_rank == [[]]
+
+
+def test_step_routes_requests_across_dp_ranks() -> None:
+    # Exact ties are random; consecutive requests must use distinct idle ranks.
+    requests = [_request("r0"), _request("r1")]
+    generator = _bare_generator(pending=requests, dp_size=3)
+    decision = asyncio.run(generator._decide_next_action())
+    assert decision.action is LoopAction.STEP
+    # Each request reserves one load unit on its chosen DP rank.
+    dp_router = generator._request_dispatcher._rank0_dp_router
+    assert set(dp_router._reservations) == {"r0", "r1"}
+    assert len(set(dp_router._reservations.values())) == 2
+    assert sorted(h.reserved_load for h in dp_router._handles) == [0, 1, 1]
+    assert sum(map(len, decision.requests_per_dp_rank)) == 2
+    for request in requests:
+        rank = dp_router._reservations[request.request_id]
+        assert decision.requests_per_dp_rank[rank] == [request]
+
+
+def test_step_sticky_session_reuses_dp_rank() -> None:
+    first = _request("r0", routing_session_id="s0")
+    generator = _bare_generator(
+        pending=[first],
+        dp_size=3,
+        dp_routing_strategy=StickySessionRoutingStrategy.Config(),
+    )
+
+    first_decision = asyncio.run(generator._decide_next_action())
+    assert first_decision.action is LoopAction.STEP
+    reservations = generator._request_dispatcher._rank0_dp_router._reservations
+    pinned_rank = reservations["r0"]
+    assert first_decision.requests_per_dp_rank[pinned_rank] == [first]
+    assert sum(map(len, first_decision.requests_per_dp_rank)) == 1
+
+    same_session = _request("r1", routing_session_id="s0")
+    new_session = _request("r2", routing_session_id="s1")
+    generator._queued_generation_requests = [same_session, new_session]
+
+    second_decision = asyncio.run(generator._decide_next_action())
+    assert second_decision.action is LoopAction.STEP
+    # r0 and r1 share session s0 -> same DP rank; r2's new session falls back.
+    assert reservations["r1"] == pinned_rank
+    assert reservations["r2"] != pinned_rank
+    assert second_decision.requests_per_dp_rank[pinned_rank] == [same_session]
+    assert second_decision.requests_per_dp_rank[reservations["r2"]] == [new_session]
+    assert sum(map(len, second_decision.requests_per_dp_rank)) == 2
+
+
+# --- overlap_weight_fetch: fetch runs during generation; only apply pauses it. ---
+
+
+def test_overlap_off_pull_is_blocking() -> None:
+    """Default (overlap off): a pull is the single blocking PULL_MODEL_STATE_DICT."""
+    generator = _bare_generator(
+        model_state_dict_pull_request=ModelStateDictPullRequest(version=7),
+        overlap_weight_fetch=False,
+    )
+    decision = asyncio.run(generator._decide_next_action())
+    assert decision.action is LoopAction.PULL_MODEL_STATE_DICT
+    assert decision.pull_version == 7
+
+
+def test_overlap_on_pull_starts_background_fetch() -> None:
+    """overlap on + a fresh pull: start the background fetch (PULL_FETCH), not a
+    blocking pull, so the next iterations can keep generating."""
+    generator = _bare_generator(
+        model_state_dict_pull_request=ModelStateDictPullRequest(version=7),
+        overlap_weight_fetch=True,
+    )
+    decision = asyncio.run(generator._decide_next_action())
+    assert decision.action is LoopAction.PULL_FETCH
+    assert decision.pull_version == 7
+
+
+def test_overlap_pending_fetch_not_done_keeps_stepping() -> None:
+    """While the fetch is in flight, generation continues: decide returns STEP even
+    though a pull is outstanding."""
+    generator = _bare_generator(
+        model_state_dict_pull_request=ModelStateDictPullRequest(version=7),
+        overlap_weight_fetch=True,
+        pending_weight_fetch=SimpleNamespace(done=lambda: False),
+        pending_weight_fetch_version=7,
+        pending=[_request()],
+    )
+    decision = asyncio.run(generator._decide_next_action())
+    assert decision.action is LoopAction.STEP
+    # The queued request is admitted during the fetch (generation is not stalled).
+    assert generator._queued_generation_requests == []
+
+
+def test_overlap_pending_fetch_done_applies() -> None:
+    """When the fetch finishes, decide switches to PULL_APPLY at the fetched version,
+    taking precedence over admitting new requests."""
+    generator = _bare_generator(
+        overlap_weight_fetch=True,
+        pending_weight_fetch=SimpleNamespace(done=lambda: True),
+        pending_weight_fetch_version=9,
+        pending=[_request()],
+    )
+    decision = asyncio.run(generator._decide_next_action())
+    assert decision.action is LoopAction.PULL_APPLY
+    assert decision.pull_version == 9
+    # Apply runs first; the queued request is not consumed this iteration.
+    assert generator._queued_generation_requests == [_request()]
+
+
+def test_step_trace_sampling(monkeypatch) -> None:
+    import contextlib
+
+    from backbone.torchtitan.rl.actors import generator as gen
+
+    def traced(every: int) -> list[int]:
+        monkeypatch.setattr(gen, "_STEP_TRACE_EVERY", every)
+        return [
+            n
+            for n in range(1, 9)
+            if not isinstance(gen._step_trace_span(n), contextlib.nullcontext)
+        ]
+
+    assert traced(1) == list(range(1, 9))  # default: every step
+    assert traced(4) == [4, 8]
+    assert traced(0) == []
+
+
+def test_gc_settings(monkeypatch) -> None:
+    import gc
+
+    from backbone.torchtitan.rl.actors import generator as gen
+
+    calls = []
+    monkeypatch.setattr(gc, "set_threshold", lambda *a: calls.append(("threshold", a)))
+    monkeypatch.setattr(gc, "freeze", lambda: calls.append(("freeze",)))
+    monkeypatch.setattr(gc, "collect", lambda: calls.append(("collect",)))
+    monkeypatch.setattr(gen, "_GC_THRESHOLD", "")
+    monkeypatch.setattr(gen, "_GC_FREEZE", False)
+    gen._apply_gc_settings(freeze=True)
+    assert calls == []  # default: untouched
+    monkeypatch.setattr(gen, "_GC_THRESHOLD", "7000,20,100")
+    monkeypatch.setattr(gen, "_GC_FREEZE", True)
+    gen._apply_gc_settings(freeze=True)
+    assert calls == [("threshold", (7000, 20, 100)), ("collect",), ("freeze",)]

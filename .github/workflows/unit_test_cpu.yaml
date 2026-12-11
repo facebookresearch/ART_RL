@@ -1,0 +1,112 @@
+name: CPU Unit Test
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+concurrency:
+  group: unit-test${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash -eo pipefail {0}
+
+env:
+  CUDA_VISIBLE_DEVICES: ""
+  HF_HUB_OFFLINE: "1"
+  TRANSFORMERS_OFFLINE: "1"
+  WANDB_MODE: disabled
+  OMP_NUM_THREADS: "1"
+  # Our packages from the repository root; core TorchTitan from the vendored core tree.
+  PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/backbone/torchtitan/core
+  # Each suite is a separate pytest invocation, as in the local baseline runs.
+  PYTEST: python -m pytest -p no:cacheprovider -q -o addopts=
+
+jobs:
+  art-rl-tests:
+    name: RL / Evolution / TMAX tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@v7
+
+      - name: Setup python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install CPU torch and test requirements
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --pre torch --index-url https://download.pytorch.org/whl/nightly/cpu
+          python -m pip install \
+            -r backbone/torchtitan/core/requirements.txt \
+            -r backbone/torchtitan/core/requirements-dev.txt \
+            triton==3.8.0 \
+            flash-linear-attention==0.5.2 \
+            harbor==0.22.0 \
+            daytona==0.203.0 \
+            tinker \
+            anthropic \
+            torchmonarch==0.6.0 \
+            pygtrie \
+            portpicker \
+            "renderers @ git+https://github.com/PrimeIntellect-ai/renderers.git@2a7e77eb14dd2a1b26bafce580d17934d374faa2"
+          python -m pip install --no-deps \
+            "torchstore @ git+https://github.com/meta-pytorch/torchstore.git@5a4d5d3f4d653f2ed7cc913a66e49f822dfd6c1d"
+          python -m pip install --no-build-isolation --no-deps -e .
+
+      - name: RL tests
+        if: ${{ !cancelled() }}
+        run: $PYTEST tests/rl
+
+      - name: Evolution tests
+        if: ${{ !cancelled() }}
+        run: |
+          $PYTEST evolve/tests \
+            evolve/test_rebench_test_sh_patch.py
+
+      - name: TMAX top-level tests
+        if: ${{ !cancelled() }}
+        run: $PYTEST tmax/test_*.py backbone/torchtitan/tmax/test_*.py
+
+      - name: Example tests
+        if: ${{ !cancelled() }}
+        run: $PYTEST examples/math_tinker_free
+
+  core-tests:
+    name: Core TorchTitan unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@v7
+
+      - name: Setup python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install CPU torch and core requirements
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --pre torch torchvision --index-url https://download.pytorch.org/whl/nightly/cpu
+          USE_CPP=0 python -m pip install --pre torchao --index-url https://download.pytorch.org/whl/nightly/cpu
+          python -m pip install \
+            -r backbone/torchtitan/core/requirements.txt \
+            -r backbone/torchtitan/core/requirements-dev.txt \
+            pytest-timeout \
+            triton==3.8.0 \
+            flash-linear-attention==0.5.2
+
+      - name: Core unit tests
+        if: ${{ !cancelled() }}
+        working-directory: backbone/torchtitan/core
+        # Skip live HuggingFace Hub download tests while HF_HUB_OFFLINE=1.
+        run: PYTHONPATH=$PWD python -m pytest -p no:cacheprovider -v -o addopts= --timeout=180 --durations=20 tests/unit_tests -k "not test_list_files and not test_download_and_build_tokenizer"
