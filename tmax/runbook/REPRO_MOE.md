@@ -46,7 +46,10 @@ on a multi-node cluster:
   (`SWE_NATIVE_EP_PARTIAL_PULL`, `SWE_NATIVE_TP_PARTIAL_PULL`).
 - **Multi-node launcher**: use [`launch_slurm.sh`](launch_slurm.sh) /
   [`monarch_worker.py`](monarch_worker.py) with the node layout listed in each
-  recipe.
+  recipe, after preparing the root and starting the evolve loop exactly as in
+  [REPRO_9B.md, multi-node launch](REPRO_9B.md#multi-node-launch-slurm--monarch-tcp)
+  (steps 1-3): `launch_slurm.sh` puts each run under `$TRL_BASE/runs/` so the
+  trainer's signals reach the loop, and refuses to start without a root.
 - **Optional fused-MoE kernel configs**: point `VLLM_TUNED_CONFIG_FOLDER` at
   GPU-tuned kernel configs (throughput only; not shipped here). Neither run used
   DeepEP beyond `moe_comm_backend="standard"`.

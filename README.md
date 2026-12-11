@@ -128,7 +128,17 @@ Paper: [ART-RL: Adaptively Rewriting Tasks Online for Agentic RL](https://yichua
    art-rl prepare-tb2 --out /abs/tb2_1_eval.jsonl
    TRL_VENV=$PWD/tmax/runbook/.venv art-rl eval --out /abs/evals/step-100 --data /abs/tb2_1_eval.jsonl --model /abs/Qwen3.5-9B
    ```
-3. **Full TorchTitan GPU training recipes** (install CUDA 13.0 env via `uv sync --project tmax/runbook`; the launch scripts prepare the seed tasks and start training together):
+3. **Get the seed tasks** (the 1,247 tasks the paper trained on; public Hugging Face snapshots, no token needed). `repro_9b.sh` runs this for you; to build it on its own:
+   ```bash
+   python evolve/data_release.py build --config evolve/data_cf1247.json --out ./data/prepared
+   ```
+   The release's `mix.jsonl` SHA256 is `5b5d3e59bd001b0085c42cd015626a4ecc542042cd45562e09e92b0c798cae45`, the same file the paper's runs read.
+4. **Train with task evolution on** (install the CUDA 13.0 env via `uv sync --project tmax/runbook`). The launch scripts prepare the seed tasks and the experiment root, start the evolve loop, and start training together:
+   ```bash
+   bash tmax/runbook/repro_9b.sh --root /abs/exp/qwen35-9b --venv /abs/venv \
+       --model /abs/Qwen3.5-9B --ckpt-root /abs/local-ckpt --dry-run   # then drop --dry-run
+   ```
+   Evolution is on by default: each launch writes its run under the experiment root, where the evolve loop reads the trainer's signals, and the multi-node launcher refuses to start without a root (`ART_RL_FIXED_TASKS=1` is the explicit fixed-task baseline). Active rewrites work on node-local disk (`EVOLVE_WORK_ROOT`, default `~/.cache/art-rl/evolve_work/...`); if the experiment root is on network or FUSE storage, keep this on a local disk.
    - **Qwen3.5-9B &amp; multi-node Slurm/TCP launch:** [`tmax/runbook/REPRO_9B.md`](tmax/runbook/REPRO_9B.md) ([`repro_9b.sh`](tmax/runbook/repro_9b.sh), [`recipes/qwen35_9b.env`](tmax/runbook/recipes/qwen35_9b.env))
    - **Qwen3.5-35B-A3B &amp; Qwen3.5-122B-A10B MoE recipes:** [`tmax/runbook/REPRO_MOE.md`](tmax/runbook/REPRO_MOE.md) ([`recipes/qwen35_35b_a3b.env`](tmax/runbook/recipes/qwen35_35b_a3b.env), [`recipes/qwen35_122b_a10b.env`](tmax/runbook/recipes/qwen35_122b_a10b.env))
    - **Standalone walkthrough &amp; full docs index:** [`tmax/EVOLVE_QUICKSTART.md`](tmax/EVOLVE_QUICKSTART.md) &middot; [`docs/README.md`](docs/README.md)
