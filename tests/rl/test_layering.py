@@ -41,15 +41,21 @@ CORE_FLAT = {"scripts"}
 # tmax -> evolve, with why each is still here. "digest:<path>" means that file is hashed into
 # the sandbox reuse digest, so editing it would invalidate every reuse cache.
 TMAX_TO_EVOLVE = {
-    ("tmax/prepare_rts_data.py", "evolve.derive_sizing"): "digest:tmax/prepare_rts_data.py",
+    (
+        "tmax/prepare_rts_data.py",
+        "evolve.derive_sizing",
+    ): "digest:tmax/prepare_rts_data.py",
     ("tmax/new_root.py", "evolve.pack_to_dataset"): "digest:evolve/pack_to_dataset.py",
-    ("tmax/new_root.py", "evolve.data_release"): (
-        "new_root.py is a release tool driving evolve's packaging, beside pack_to_dataset"
+    ("tmax/new_root.py", "evolve.preprocessing"): (
+        "new_root.py drives evolve's preprocessing packaging, beside pack_to_dataset"
     ),
 }
 TMAX_TO_BACKBONE = {
     ("tmax/hf_upload.py", "backbone.scripts.checkpoint_conversion.convert_to_hf"),
-    ("tmax/runbook/ckpt_export.py", "backbone.scripts.checkpoint_conversion.convert_to_hf"),
+    (
+        "tmax/runbook/ckpt_export.py",
+        "backbone.scripts.checkpoint_conversion.convert_to_hf",
+    ),
 }
 
 
@@ -88,7 +94,11 @@ def _string_import(node: ast.Call) -> str | None:
     if name not in ("import_module", "__import__") or not node.args:
         return None
     first = node.args[0]
-    return first.value if isinstance(first, ast.Constant) and isinstance(first.value, str) else None
+    return (
+        first.value
+        if isinstance(first, ast.Constant) and isinstance(first.value, str)
+        else None
+    )
 
 
 def _imports(package: str) -> set[tuple[str, str, str, bool]]:
@@ -134,7 +144,9 @@ def _imports(package: str) -> set[tuple[str, str, str, bool]]:
     return found
 
 
-def _into(package: str, target: str, *, type_only: bool | None = None) -> set[tuple[str, str]]:
+def _into(
+    package: str, target: str, *, type_only: bool | None = None
+) -> set[tuple[str, str]]:
     return {
         (path, dotted)
         for path, owner, dotted, is_type_only in _imports(package)
@@ -152,10 +164,16 @@ def test_every_digest_reason_names_a_hashed_file():
         ast.literal_eval(node.value)
         for node in tree.body
         if isinstance(node, ast.Assign)
-        and any(isinstance(t, ast.Name) and t.id == "_HARNESS_FILES" for t in node.targets)
+        and any(
+            isinstance(t, ast.Name) and t.id == "_HARNESS_FILES" for t in node.targets
+        )
     )
     # The digest names each file relative to evolve/, so tmax's are ../tmax/<name>.
-    reasons = [r.removeprefix("digest:") for r in TMAX_TO_EVOLVE.values() if r.startswith("digest:")]
+    reasons = [
+        r.removeprefix("digest:")
+        for r in TMAX_TO_EVOLVE.values()
+        if r.startswith("digest:")
+    ]
     assert reasons
     for path in reasons:
         assert path.removeprefix("evolve/") in hashed or f"../{path}" in hashed, path

@@ -1,7 +1,7 @@
 # Reproducing the Qwen3.5-9B ART-RL run
 
 The 9B paper run trained `Qwen/Qwen3.5-9B` for 300+ steps with Terminus-2 on the
-1,247-task seed mix while the asynchronous evolve loop rewrote saturated tasks
+screened seed mix while the asynchronous evolve loop rewrote saturated tasks
 with Claude Code (`opus_short` rewriter with two-level teacher memory, TMEM, and
 blind verifier). The exact recipe is
 [`recipes/qwen35_9b.env`](recipes/qwen35_9b.env), and [`repro_9b.sh`](repro_9b.sh)
@@ -42,7 +42,7 @@ bash tmax/runbook/repro_9b.sh --root /abs/exp/qwen35-9b --venv /abs/venv \
 ```
 
 `--dry-run` validates every input and prints each step without modifying disk.
-Dropping `--dry-run` prepares the 1,247-task seed mix automatically,
+Dropping `--dry-run` prepares the screened seed mix automatically,
 builds the 89-task Terminal-Bench 2.1 eval JSONL (`python -m tmax.prepare_tb2_1_data`),
 links `codex`, `jq`, and a restricted `claude` wrapper into `<root>-inputs/bin`,
 initializes the experiment root (`tmax/new_root.py`), writes

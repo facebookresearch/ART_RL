@@ -5,20 +5,17 @@
 | You want to | Read |
 | --- | --- |
 | Know what the project is trying to show | [`GOAL.md`](GOAL.md) |
-| Run the recipe yourself: your own GPUs and Daytona key, nothing else provisioned | [`README_TERMINALWORLD.md`](README_TERMINALWORLD.md) |
-| Turn a published seed corpus into a training JSONL | [`README_SEED_DATA.md`](README_SEED_DATA.md) |
+| Turn a published seed corpus into a training JSONL | [`README_SEED.md`](README_SEED.md) |
 | Start a run with the evolution loop, on a host that already has a profile in `runbook/profiles/` | [`runbook/README.md`](runbook/README.md) |
 | Understand the loop that re-tunes the task pool while a run trains, and where its code is | [`EVOLVE_LOOP.md`](EVOLVE_LOOP.md) |
 | Look up an env var, a recipe, or how a rollout is graded | this file |
 | Build the environment from zero, or debug a run | [`runbook/RUNBOOK.md`](runbook/RUNBOOK.md) |
 
-The split that decides the first three: `runbook/` drives systemd user services on
+The split that decides the first two: `runbook/` drives systemd user services on
 a provisioned host and needs a profile registered for you, while
-`README_TERMINALWORLD.md` runs the open-source entry point and needs no service
-beyond a key for Daytona, the provider that boots a container per task. If nobody
-has set a profile up for you, that is your entry point, and
-`README_SEED_DATA.md` is the step before it. This file is a reference, not a way
-in.
+`README_SEED.md` covers preparing a seed corpus into a training JSONL before
+launching `backbone.torchtitan.rl.train` directly. This file is a reference, not
+a way in.
 
 Post-train a Qwen model as a **terminal agent** on the AI2 tmax corpus: each task
 boots its own container, the policy drives a single-`bash`-tool agent loop until it
@@ -48,7 +45,7 @@ Controller (one asyncio loop)
       boot sandbox from the task's public docker image (tests baked in), as root
       TMAX_AGENT picks the host-side agent brain:
         terminus (default) -> harness/agents/terminus.py, harbor's Terminus-2
-           drives a live tmux pane; see README_TERMINALWORLD.md
+           drives a live tmux pane
         miniswe            -> harness/agents/miniswe.py, mini-swe-agent v1.17.5's
            text loop: THOUGHT + one ```bash block per turn, each run as its own
            non-interactive bash process (no tmux, no shell state between turns);
@@ -114,10 +111,11 @@ fp32 master params with bf16 FSDP compute, fused AdamW lr 1e-6 / betas (0.9, 0.9
 
 ## Data
 
-For the consolidated 1,247-task seed release (`StarTrail-org/data-rl`) and
-prepared release workflow, see [`evolve/DATA_RELEASES.md`](../evolve/DATA_RELEASES.md).
+For the single-split seed preprocessing (`ArtRL/calibforge-partial` metadata +
+`AweAI-Team/CalibForge` packages) and prepared mix workflow, see
+[`evolve/PREPROCESSING.md`](../evolve/PREPROCESSING.md).
 For preparing custom Harbor-format seed corpora from Hugging Face datasets,
-see [`README_SEED_DATA.md`](README_SEED_DATA.md).
+see [`README_SEED.md`](README_SEED.md).
 
 ```bash
 # Training corpus (15K tasks).
@@ -164,7 +162,7 @@ fixtures, reward_path}}}` -- see the module docstrings for the full contract.
 Harbor-format seed corpora (such as Recursive-Task-Synthesis, arXiv:2608.05466,
 or other task-tree datasets) share the same layout and verifier contract as
 Terminal-Bench, so `prepare_rts_data.py` and `grading.py` apply directly. See
-[`README_SEED_DATA.md`](README_SEED_DATA.md) for the full layout, filtering
+[`README_SEED.md`](README_SEED.md) for the full layout, filtering
 columns, and end-to-end download and preparation instructions. Two things
 differ from pre-built image corpora and drive the pipeline:
 
@@ -295,7 +293,7 @@ Everything below is read from the environment in `config_registry.py` /
 | `SWE_LOSS` | `dppo` | `dapo` or `grpo` for an A/B; `sc` for score centering (below) |
 | `SWE_SC_WEIGHT` / `SWE_SC_TIS_CAP` / `SWE_SC_TOPK` | `tis` / 2.0 / 32 | Score centering's importance weight (`tis`, `mis`, `none`), TIS cap and sampler top-k; only read under `SWE_LOSS=sc` |
 | `SWE_DPPO_RATIO_CAP` | 0 (off) | Truncated-IS cap; 2 tames a residual GDN train/infer logprob tail |
-| `TMAX_AGENT` | `terminus` | Agent scaffold. `terminus` is harbor's Terminus-2 (README_TERMINALWORLD.md); `miniswe` is mini-swe-agent's text loop (`harness/agents/miniswe.py`); `claude_code_terminal` and `openhands` run those CLIs inside the task sandbox, as Harbor does. The list and what each needs is `harnesses.py` |
+| `TMAX_AGENT` | `terminus` | Agent scaffold. `terminus` is harbor's Terminus-2 (`harness/agents/terminus.py`); `miniswe` is mini-swe-agent's text loop (`harness/agents/miniswe.py`); `claude_code_terminal` and `openhands` run those CLIs inside the task sandbox, as Harbor does. The list and what each needs is `harnesses.py` |
 | `TMAX_TERMINUS_MAX_TURNS` | 64 | Max agent turns per episode under `terminus` |
 | `TMAX_EXEC_TIMEOUT_SEC` | 120 | Per-command timeout under `miniswe`; a foreground server can otherwise burn the budget |
 | `SWE_VAL_SAMPLES` / `SWE_VAL_INTERVAL` | 32 / 20 | Held-out validation size and cadence; `SWE_VAL_SAMPLES=0` turns it off |

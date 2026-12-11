@@ -105,13 +105,13 @@ uv pip install --python "$TRL_VENV/bin/python" \
     --index-strategy unsafe-best-match \
     --extra-index-url https://download.pytorch.org/whl/nightly/cu130
 
-# 3. Model and data. The data is the published agentpick release: 802 tasks
-#    with their source packages (EVOLVE_QUICKSTART.md section 1 has subsets;
-#    section 4 below builds a mix of your own). The root is created from its
-#    mix, which becomes data/mix/history/v0001--<stamp>.jsonl with live.jsonl a
-#    hardlink to it. The root links the release's sources: keep the release.
+# 3. Model and data. The data is the prepared seed release (EVOLVE_QUICKSTART.md
+#    section 1 builds subsets; section 4 below builds a mix of your own). The root
+#    is created from its mix, which becomes data/mix/history/v0001--<stamp>.jsonl
+#    with live.jsonl a hardlink to it. The root links the release's sources: keep
+#    the release.
 hf download Qwen/Qwen3.5-9B --local-dir "$TRL_MODEL"
-"$TRL_VENV/bin/python" "$TRL_TT/evolve/data_release.py" fetch \
+"$TRL_VENV/bin/python" "$TRL_TT/evolve/preprocessing.py" fetch \
     --repo <owner/dataset> \
     --revision <full-hf-commit-sha> \
     --release-sha256 <release-sha256> \

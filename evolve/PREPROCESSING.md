@@ -1,6 +1,6 @@
-# Prepared data releases
+# Task preprocessing
 
-Data releases accept a JSON configuration listing each upstream dataset repository,
+The preprocessing pipeline accepts a JSON configuration listing each upstream dataset repository,
 full commit SHA, metadata path, task archives and selected row count. A null count
 includes every published task. Rebench and SWE-Smith use measured peaks with 30%
 headroom; TMax uses its published allocations without scaling them again. Missing
@@ -17,8 +17,8 @@ packages needed by evolution.
 Run from a clean, committed checkout with the project's Python environment:
 
 ```bash
-python evolve/data_release.py build \
-  --config evolve/data_cf1247.json \
+python evolve/preprocessing.py build \
+  --config evolve/seeds.json \
   --out ./data/prepared
 ```
 
@@ -40,18 +40,20 @@ To add another source, append an entry to the configuration:
 }
 ```
 
-`data_cf1247.json` builds the final 1,247-task seed release from
-`StarTrail-org/data-rl` (copied from CalibForge). Its task packages ship no
-`solution/`; the reference solution is stored in the row's `solution` column as
-a recorded action list. During preparation, the `tmax_reaudit` adapter writes
-that column to `solution/gpt6_actions.json` because evolution reads the
-reference solution from the package only, while the training row does not
-change. A source with `"skip_unsolved": true` leaves out every task that ends up
-with no reference solution, and `"skip_unpackable": true` every package the row
-builder refuses (for example a binary test fixture); both are logged by id in
-the build log. `"exclude": [<task id>, ...]` leaves out listed tasks by id
-(logged the same way). Where unsolved repair rows are imported without a
-reference solution, the evolution loop's first easier rewrite of each writes it
+`seeds.json` builds the single-split seed set from metadata hosted at
+`ArtRL/calibforge-partial` (`data/tasks.parquet`, 1,235 screened CalibForge seeds)
+paired with upstream Harbor task packages from `AweAI-Team/CalibForge` (via
+`packages_repo` / `packages_revision`). Upstream packages ship no `solution/`;
+the reference solution is stored in each row's `solution` column as a recorded
+action list. During preparation, the `tmax_reaudit` adapter writes that column
+to `solution/gpt6_actions.json` because evolution reads the reference solution
+from the package only, while the training row does not change. A source with
+`"skip_unsolved": true` leaves out every task that ends up with no reference
+solution, and `"skip_unpackable": true` every package the row builder refuses
+(for example a binary test fixture); both are logged by id in the build log.
+`"exclude": [<task id>, ...]` leaves out listed tasks by id (logged the same
+way). Where unsolved repair rows are imported without a reference solution, the
+evolution loop's first easier rewrite of each writes it
 ([`tmax/EVOLVE_LOOP.md`](../tmax/EVOLVE_LOOP.md), step 2).
 
 When an upstream snapshot includes `metadata/cache_manifest.jsonl`, preparation
@@ -66,7 +68,7 @@ Publication adds a release path to an existing HF dataset. Supply a project-scop
 token file with write access to that destination:
 
 ```bash
-python evolve/data_release.py \
+python evolve/preprocessing.py \
   --token-file ./secrets/hf-token publish \
   --release ./data/prepared/releases/<release-sha256> --repo <owner/dataset>
 ```
@@ -77,7 +79,7 @@ Retrieval requires both the HF commit SHA and release SHA256, then verifies ever
 extracted file:
 
 ```bash
-python evolve/data_release.py fetch \
+python evolve/preprocessing.py fetch \
   --repo <owner/dataset> --revision <full-hf-commit-sha> \
   --release-sha256 <release-sha256> --out ./data/downloaded-release
 python tmax/new_root.py \

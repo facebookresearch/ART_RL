@@ -1,0 +1,17 @@
+{
+  "seed": 20260928,
+  "sources": [
+    {
+      "name": "calibforge-partial",
+      "repo": "ArtRL/calibforge-partial",
+      "revision": "a5b6c795fd1bb48717135617f7edfe4455c33463",
+      "adapter": "tmax_reaudit",
+      "metadata": "data/tasks.parquet",
+      "archives": [],
+      "packages_repo": "AweAI-Team/CalibForge",
+      "packages_revision": "fb1e75441a94b8bb0ced08acd6b59e711704d70a",
+      "count": null,
+      "skip_unpackable": true
+    }
+  ]
+}

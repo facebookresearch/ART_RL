@@ -13,7 +13,7 @@ live in the seed corpus metadata (`metadata/measured_resources.csv`), one row
 per task with the raw peaks alongside the sizes derived from them.
 
 > Scope: this is about sizing. For preparing the data see
-> [`README_SEED_DATA.md`](./README_SEED_DATA.md); for the training recipe and
+> [`README_SEED.md`](./README_SEED.md); for the training recipe and
 > run knobs see [`README.md`](./README.md).
 
 ---

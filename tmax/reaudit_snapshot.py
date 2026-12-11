@@ -16,7 +16,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-HF_REPO = os.environ.get("ART_RL_SEED_HF_REPO", "StarTrail-org/data-rl")
+HF_REPO = os.environ.get("ART_RL_SEED_HF_REPO", "ArtRL/calibforge-partial")
 HF_PARQUET = "splits/reaudit.parquet"
 HF_TAR = "data/tasks-reaudit-00000.tar"
 HF_PEAKS = "splits/reaudit_full.parquet"

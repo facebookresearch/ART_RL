@@ -1,4 +1,4 @@
-# tmax seed-data pipeline (RTS / TerminalWorld / SWE-Smith)
+# tmax seed pipeline (RTS / SWE-Smith)
 
 How to turn a published **seed corpus** of terminal-agent tasks into a training
 JSONL the tmax RL loop can roll out on. All Harbor-format seed corpora share the
@@ -16,13 +16,14 @@ columns differ.
 
 ## 1. Seed corpora and Harbor layout
 
-The consolidated 1,247-task seed release is hosted at `StarTrail-org/data-rl`
-and built via `evolve/data_release.py` (`evolve/data_cf1247.json`); see
-[`evolve/DATA_RELEASES.md`](../evolve/DATA_RELEASES.md) for the prepared-release
-workflow. To point a release build or fetch at any mirror or custom dataset
+The single-split seed metadata table is hosted at `ArtRL/calibforge-partial`
+(paired with upstream Harbor task packages from `AweAI-Team/CalibForge`) and
+built via `evolve/preprocessing.py` (`evolve/seeds.json`); see
+[`evolve/PREPROCESSING.md`](../evolve/PREPROCESSING.md) for the preprocessing
+workflow. To point a build or fetch at any mirror or custom dataset
 repository (`<org>/<dataset>`), update `"repo"` and `"revision"` in your
-`evolve/data_*.json` config or pass `--repo <org>/<dataset>` and
-`--revision <full-hf-commit-sha>` to `evolve/data_release.py`.
+`evolve/seeds.json` config or pass `--repo <org>/<dataset>` and
+`--revision <full-hf-commit-sha>` to `evolve/preprocessing.py`.
 
 Any Harbor-format seed corpus (general terminal task suites, RTS-style
 synthesized corpora, or Python repository bug-fix suites such as SWE-Smith and
@@ -168,31 +169,30 @@ higher-value families.
 
 ## 4. End-to-end recipe
 
-### Short path: prepared releases
+### Short path: preprocessing pipeline
 
-When a prepared release is already built or published (for example, the
-consolidated 1,247-task seed release from `StarTrail-org/data-rl`, or a release
-hosted on your own `<org>/<dataset>` mirror), one command replaces the manual
-download, extract, adapt, and filter sequence:
+When a prepared mix is already built or published (for example, the
+single-split seed set from `ArtRL/calibforge-partial` + `AweAI-Team/CalibForge`,
+or a mirror hosted on your own `<org>/<dataset>`), one command replaces
+the manual download, extract, adapt, and filter sequence:
 
 ```bash
-# Build the consolidated 1,247-task seed release from StarTrail-org/data-rl:
-python evolve/data_release.py build \
-    --config evolve/data_cf1247.json \
+# Build the single-split seed set from ArtRL/calibforge-partial + AweAI-Team/CalibForge:
+python evolve/preprocessing.py build \
+    --config evolve/seeds.json \
     --out ./data/prepared
 
-# Or fetch an already-published release archive from Hugging Face:
-python evolve/data_release.py fetch \
+# Or fetch an already-built archive from Hugging Face:
+python evolve/preprocessing.py fetch \
     --repo <org>/<dataset> \
     --revision <full-hf-commit-sha> \
     --release-sha256 <release-sha256> \
-    --out ./release
+    --out ./prepared
 ```
 
-`fetch` checks every extracted file against the release manifest and refuses a
-release whose hash differs from the one requested. Point `SWE_PROMPT_DATA` at
-`<release>/mix.jsonl` and go to
-[`README_TERMINALWORLD.md`](README_TERMINALWORLD.md) section 2.
+`fetch` checks every extracted file against the manifest and refuses an
+archive whose hash differs from the one requested. Point `SWE_PROMPT_DATA` at
+`<prepared>/mix.jsonl` and launch via [`README.md`](README.md#run).
 
 Each row declares its own `daytona_cpu` / `daytona_mem_gb` / `daytona_disk_gb`,
 which take precedence over the fleet defaults, and ships a Dockerfile rather than
@@ -214,8 +214,8 @@ infrastructure error is the finding. A task whose image fails to build makes
 every rollout on it retry sandbox creation, and a few of those saturate the
 rollout workers.
 
-To prepare and publish a release for a different corpus selection, see
-[`evolve/DATA_RELEASES.md`](../evolve/DATA_RELEASES.md). The rest of this
+To prepare a different corpus selection, see
+[`evolve/PREPROCESSING.md`](../evolve/PREPROCESSING.md). The rest of this
 section is the manual path, for a corpus that has no release.
 
 ### Manual path

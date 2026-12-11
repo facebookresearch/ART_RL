@@ -8,7 +8,7 @@ Two recipes record the paper's MoE ART-RL runs in the same format as
 | Recipe | [`recipes/qwen35_35b_a3b.env`](recipes/qwen35_35b_a3b.env) | [`recipes/qwen35_122b_a10b.env`](recipes/qwen35_122b_a10b.env) |
 | Model | `Qwen/Qwen3.5-35B-A3B` | `Qwen/Qwen3.5-122B-A10B` |
 | Steps (paper) | 300 | 200 *(limited compute budget)* |
-| Seed data, eval set | 1,247-task seed mix, TB-2.1 (89 x 5) | 1,247-task seed mix, TB-2.1 (89 x 5) |
+| Seed data, eval set | Screened seed mix, TB-2.1 (89 x 5) | Screened seed mix, TB-2.1 (89 x 5) |
 | LR, rollout time budget | `1.5e-6`, `2400 s` | `1e-6`, `3000 s` |
 | Rewriter | `opus_short` + TMEM, harder history, publish audit | `opus_short` + TMEM, full history, harder cross-check & script gate, easier time path, publish audit |
 | Cluster layout (8 x H100 80 GB) | 16 hosts: controller, trainer FSDP-32 (4), 32 engines DP-1 x TP-2 x EP-2 (8), eval DP-8 x EP-8 (3) | 26 hosts: controller, trainer FSDP-48 x TP-2 x EP-8 (12), generator DP-4 x TP-2 x EP-8 (10), eval same shape (3) |
