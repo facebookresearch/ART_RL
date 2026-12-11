@@ -168,7 +168,11 @@ def test_missing_checkpoint_root_is_refused_before_anything_starts(starter, tmp_
     run, state, suffix = starter
     config = tmp_path / "run.env"
     config.write_text(
-        "".join(line for line in config.read_text().splitlines(True) if not line.startswith("TRL_CKPT_ROOT="))
+        "".join(
+            line
+            for line in config.read_text().splitlines(True)
+            if not line.startswith("TRL_CKPT_ROOT=")
+        )
     )
     (tmp_path / "trace").touch()
     result, trace = run(TRL_CKPT_ROOT="", SWE_CKPT_FOLDER="", RL_RESUME_FROM="")
@@ -196,7 +200,9 @@ def test_unit_suffix_tells_roots_with_one_basename_apart(tmp_path):
         root.mkdir(parents=True)
         out = subprocess.run(
             ["bash", "-c", f'. "{helper}"; art_rl_unit_suffix "$1"', "-", str(root)],
-            check=True, text=True, capture_output=True,
+            check=True,
+            text=True,
+            capture_output=True,
         ).stdout
         assert out == unit_suffix(root)
         names.append(out)

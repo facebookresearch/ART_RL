@@ -20,20 +20,24 @@ def unit_env(env_lines):
     out = subprocess.run(
         [sys.executable, "-c", body],
         input="\n".join(env_lines),
-        check=True, text=True, capture_output=True,
+        check=True,
+        text=True,
+        capture_output=True,
     ).stdout
     return dict(line.split("=", 1) for line in out.splitlines())
 
 
 def test_unit_keeps_proxy_and_evolve_variables():
-    kept = unit_env([
-        "HTTPS_PROXY=http://proxy:8080",
-        "https_proxy=http://proxy:8080",
-        "NO_PROXY=localhost",
-        "no_proxy=localhost",
-        "EVOLVE_WORK_ROOT=/local/work",
-        "SSH_AUTH_SOCK=/tmp/agent",
-    ])
+    kept = unit_env(
+        [
+            "HTTPS_PROXY=http://proxy:8080",
+            "https_proxy=http://proxy:8080",
+            "NO_PROXY=localhost",
+            "no_proxy=localhost",
+            "EVOLVE_WORK_ROOT=/local/work",
+            "SSH_AUTH_SOCK=/tmp/agent",
+        ]
+    )
     assert kept["HTTPS_PROXY"] == '"http://proxy:8080"'
     assert kept["https_proxy"] == '"http://proxy:8080"'
     assert kept["NO_PROXY"] == kept["no_proxy"] == '"localhost"'
@@ -58,15 +62,28 @@ def sourced_env(tmp_path, **extra):
     synth = tmp_path / "synth.env"
     synth.write_text("")
     env = {
-        "PATH": os.environ["PATH"], "HOME": str(home), "TRL_PROFILE": "t",
-        "TRL_BASE": str(root), "TRL_VENV": str(tmp_path / "venv"),
-        "SYNTH_ENV_FILE": str(synth), "TT_DAYTONA_CPU": "1",
-        "TT_DAYTONA_MEM_GB": "2", "TT_DAYTONA_DISK_GB": "10", **extra,
+        "PATH": os.environ["PATH"],
+        "HOME": str(home),
+        "TRL_PROFILE": "t",
+        "TRL_BASE": str(root),
+        "TRL_VENV": str(tmp_path / "venv"),
+        "SYNTH_ENV_FILE": str(synth),
+        "TT_DAYTONA_CPU": "1",
+        "TT_DAYTONA_MEM_GB": "2",
+        "TT_DAYTONA_DISK_GB": "10",
+        **extra,
     }
     out = subprocess.run(
-        ["bash", "-c", f'. "{checkout}/evolve/evolve_env.sh" && '
-         'echo "UNIT=$UNIT" && echo "WORK=${EVOLVE_WORK_ROOT-<unset>}"'],
-        env=env, check=True, text=True, capture_output=True,
+        [
+            "bash",
+            "-c",
+            f'. "{checkout}/evolve/evolve_env.sh" && '
+            'echo "UNIT=$UNIT" && echo "WORK=${EVOLVE_WORK_ROOT-<unset>}"',
+        ],
+        env=env,
+        check=True,
+        text=True,
+        capture_output=True,
     ).stdout
     return dict(line.split("=", 1) for line in out.splitlines()), home
 
@@ -74,7 +91,7 @@ def sourced_env(tmp_path, **extra):
 def test_work_root_defaults_to_node_local_cache(tmp_path):
     got, home = sourced_env(tmp_path)
     assert got["UNIT"].startswith("evolve-root-")
-    suffix = got["UNIT"][len("evolve-"):]
+    suffix = got["UNIT"][len("evolve-") :]
     assert got["WORK"] == f"{home}/.cache/art-rl/evolve_work/{suffix}"
     assert Path(got["WORK"]).is_dir()
 

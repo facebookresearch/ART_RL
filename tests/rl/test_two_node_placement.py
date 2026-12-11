@@ -562,7 +562,9 @@ def test_launch_slurm_refuses_to_run_without_a_root():
     from pathlib import Path
 
     script = Path(__file__).resolve().parents[2] / "tmax/runbook/launch_slurm.sh"
-    res = subprocess.run(["bash", str(script)], env=_slurm_env(), capture_output=True, text=True)
+    res = subprocess.run(
+        ["bash", str(script)], env=_slurm_env(), capture_output=True, text=True
+    )
     assert res.returncode == 2
     assert "ART_RL_FIXED_TASKS=1" in res.stderr
 
@@ -577,13 +579,17 @@ def test_launch_slurm_puts_the_run_under_the_root(tmp_path):
     res = subprocess.run(
         ["bash", str(script), "--dry-run"],
         env=_slurm_env(TRL_BASE=str(tmp_path)),
-        capture_output=True, text=True, check=True,
+        capture_output=True,
+        text=True,
+        check=True,
     )
     assert f"TRL_RUN_DIR={tmp_path}/runs/tmax-slurm--" in res.stdout
     assert f"--dump_folder {tmp_path}/runs/tmax-slurm--" in res.stdout
     res = subprocess.run(
         ["bash", str(script), "--dry-run"],
         env=_slurm_env(ART_RL_FIXED_TASKS="1"),
-        capture_output=True, text=True, check=True,
+        capture_output=True,
+        text=True,
+        check=True,
     )
     assert "TRL_RUN_DIR=<unset: fixed-task RL" in res.stdout
