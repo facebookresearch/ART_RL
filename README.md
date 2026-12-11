@@ -1,4 +1,4 @@
-<h1 align="center">ART-RL</h1>
+<h1 align="center">ART-RL: <ins>A</ins>daptively <ins>R</ins>ewriting <ins>T</ins>asks Online for Agentic <ins>RL</ins></h1>
 
 <p align="center">
   <b>Keep agentic RL climbing after fixed task pools saturate.</b><br>
@@ -24,6 +24,8 @@
 </p>
 
 ---
+
+**ART-RL** stands for **A**daptively **R**ewriting **T**asks Online for Agentic **RL**: instead of training on a fixed task pool, it keeps rewriting the tasks themselves while RL runs.
 
 Fixed RL task pools plateau once easy tasks reach `all pass` and hard tasks stay `all fail`, since both yield zero advantage. **ART-RL** runs asynchronous coding agents alongside your trainer. Whenever a group has zero variance, an agent reads the rollout traces, rewrites the task harder or easier, verifies it in a fresh sandbox, and hot-reloads it back into training with **zero trainer wait**, delivering **1.7x to 2.0x** the RL gain of fixed-task training on Terminal-Bench 2.1.
 
