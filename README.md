@@ -163,12 +163,12 @@ Full CPU suites (matching [`.github/workflows/unit_test_cpu.yaml`](.github/workf
 
 ## Citation
 
-**ART-RL: Dynamically Adapting Tasks for Agentic RL**
+**ART-RL: Adaptively Rewriting Tasks Online for Agentic RL**
 <sub>Yichuan Wang<sup>1,2,*</sup>, Zhifei Li<sup>3,*</sup>, Fangzhou Zhao<sup>1,*</sup>, Jiacheng Zhu<sup>2</sup>, Shuhua Yu<sup>2</sup>, Tianyu Liu<sup>2</sup>, Davide Italiano<sup>2</sup>, Ravi Netravali<sup>3</sup>, Tri Dao<sup>3</sup>, Alex Dimakis<sup>1</sup>, Ion Stoica<sup>1</sup>, Matei Zaharia<sup>1</sup>, Joseph E. Gonzalez<sup>1</sup> &nbsp;&middot;&nbsp; <sup>1</sup>UC Berkeley &middot; <sup>2</sup>Meta Superintelligence Labs &middot; <sup>3</sup>Princeton University</sub>
 
 ```bibtex
 @misc{wang2026artrl,
-  title={ART-RL: Dynamically Adapting Tasks for Agentic RL},
+  title={ART-RL: Adaptively Rewriting Tasks Online for Agentic RL},
   author={Yichuan Wang and Zhifei Li and Fangzhou Zhao and Jiacheng Zhu and Shuhua Yu and Tianyu Liu and Davide Italiano and Ravi Netravali and Tri Dao and Alex Dimakis and Ion Stoica and Matei Zaharia and Joseph E. Gonzalez},
   year={2026},
   note={Preprint}
