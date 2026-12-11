@@ -2,13 +2,25 @@
   "seed": 20260928,
   "sources": [
     {
-      "name": "art-rl-1247",
-      "repo": "StarTrail-org/data-rl",
-      "revision": "SET_40_CHAR_COMMIT_SHA",
+      "name": "agentpick-calibforge-clean-fast",
+      "repo": "Fzz1/tb-training-mix-agentpick",
+      "revision": "7581b8a540005c5a1fb6c80e45a1e2c54b74c0cd",
       "adapter": "tmax_reaudit",
-      "metadata": "data/tasks.parquet",
+      "metadata": "data/calibforge_clean_fast.parquet",
       "archives": [
-        "data/tasks.tar"
+        "data/tasks-calibforge_clean_fast.tar"
+      ],
+      "count": null,
+      "skip_unpackable": true
+    },
+    {
+      "name": "calibforge-pick850",
+      "repo": "Fzz1/tb-full-data",
+      "revision": "9afa7c316fa04ba9a320696dddb9c24a1788075d",
+      "adapter": "tmax_reaudit",
+      "metadata": "data/calibforge_pick850_fast.parquet",
+      "archives": [
+        "data/tasks-calibforge_pick850_fast.tar"
       ],
       "count": null,
       "skip_unpackable": true

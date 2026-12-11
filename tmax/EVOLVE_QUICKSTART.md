@@ -29,7 +29,7 @@ python tmax/new_root.py \
 ```
 
 `evolve/data_cf1247.json` builds the consolidated 1,247-task seed release from
-`StarTrail-org/data-rl` (also used by `repro_9b.sh`). To train on a custom seed
+the public Hugging Face snapshots `Fzz1/tb-training-mix-agentpick` and `Fzz1/tb-full-data` (pinned commits in `evolve/data_cf1247.json`) (also used by `repro_9b.sh`). To train on a custom seed
 mix or subset, filter `mix.jsonl` and link every source; the loop looks a task
 up in whichever source holds it:
 

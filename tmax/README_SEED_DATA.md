@@ -16,8 +16,9 @@ columns differ.
 
 ## 1. Seed corpora and Harbor layout
 
-The consolidated 1,247-task seed release is hosted at `StarTrail-org/data-rl`
-and built via `evolve/data_release.py` (`evolve/data_cf1247.json`); see
+The consolidated 1,247-task seed release is built from
+the public Hugging Face snapshots `Fzz1/tb-training-mix-agentpick` and `Fzz1/tb-full-data` (pinned commits in `evolve/data_cf1247.json`)
+via `evolve/data_release.py`; see
 [`evolve/DATA_RELEASES.md`](../evolve/DATA_RELEASES.md) for the prepared-release
 workflow. To point a release build or fetch at any mirror or custom dataset
 repository (`<org>/<dataset>`), update `"repo"` and `"revision"` in your
@@ -171,12 +172,12 @@ higher-value families.
 ### Short path: prepared releases
 
 When a prepared release is already built or published (for example, the
-consolidated 1,247-task seed release from `StarTrail-org/data-rl`, or a release
+consolidated 1,247-task seed release from `evolve/data_cf1247.json`, or a release
 hosted on your own `<org>/<dataset>` mirror), one command replaces the manual
 download, extract, adapt, and filter sequence:
 
 ```bash
-# Build the consolidated 1,247-task seed release from StarTrail-org/data-rl:
+# Build the consolidated 1,247-task seed release (public HF snapshots, no token):
 python evolve/data_release.py build \
     --config evolve/data_cf1247.json \
     --out ./data/prepared
