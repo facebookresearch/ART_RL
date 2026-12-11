@@ -78,6 +78,24 @@ def _no_container_from_a_session(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _pinned_session_deadline(monkeypatch):
+    """Prompts name the wall-clock minute a session ends. Two prompts a test
+    compares can be built either side of a minute boundary, so the deadline
+    is computed from a fixed clock."""
+    for name in ("rewriter_v2new", "evolve_codex"):
+        mod = sys.modules.get(name)
+        if mod is None or not hasattr(mod, "_budget"):
+            continue
+
+        def pinned(timeout, real=mod._budget, clock=mod.time):
+            with pytest.MonkeyPatch.context() as mp:
+                mp.setattr(clock, "time", lambda: 1_800_000_000.0)
+                return real(timeout)
+
+        monkeypatch.setattr(mod, "_budget", pinned)
+
+
+@pytest.fixture(autouse=True)
 def _fixed_rewrite_budget(monkeypatch):
     """A day per rewrite unless a test sets its own. Derived, the budget comes
     from whatever mix and runs the root holds and is cached per process for
