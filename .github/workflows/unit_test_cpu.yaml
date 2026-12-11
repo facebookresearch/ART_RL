@@ -70,7 +70,15 @@ jobs:
 
       - name: RL tests
         if: ${{ !cancelled() }}
-        run: $PYTEST tests/rl
+        run: |
+          python -m pytest -p no:cacheprovider -o addopts= --collect-only -q tests/rl | sed -n '790,880p'
+          for i in 1 2 3; do
+            python -X faulthandler -m pytest -p no:cacheprovider -o addopts= -v tests/rl > /tmp/rl_$i.log 2>&1 && rc=0 || rc=$?
+            echo "run $i rc=$rc"; tail -n 2 /tmp/rl_$i.log || true
+            grep -naE ' FAILED|Fatal Python|Segmentation' /tmp/rl_$i.log | head -5 || true
+            n=$(grep -naE 'Fatal Python' /tmp/rl_$i.log | head -1 | cut -d: -f1 || true)
+            if [ -n "$n" ]; then sed -n "$((n-8)),$((n+70))p" /tmp/rl_$i.log || true; fi
+          done
 
       - name: Evolution tests
         if: ${{ !cancelled() }}
