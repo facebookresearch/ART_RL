@@ -65,9 +65,9 @@ dev = [
 art-rl = "art_rl.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/facebookresearch/ART_RL"
-Repository = "https://github.com/facebookresearch/ART_RL"
-Issues = "https://github.com/facebookresearch/ART_RL/issues"
+Homepage = "https://github.com/facebookresearch/ArtRL"
+Repository = "https://github.com/facebookresearch/ArtRL"
+Issues = "https://github.com/facebookresearch/ArtRL/issues"
 
 [tool.codespell]
 # Core TorchTitan's settings. Also skipped: the recorded artifacts excluded in

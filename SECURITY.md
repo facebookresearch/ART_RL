@@ -6,8 +6,8 @@ Please **do not** open public GitHub issues or pull requests for security
 vulnerabilities.
 
 Instead, report vulnerabilities privately through
-[GitHub Private Vulnerability Reporting](https://github.com/facebookresearch/ART_RL/security/advisories/new)
-for `facebookresearch/ART_RL`.
+[GitHub Private Vulnerability Reporting](https://github.com/facebookresearch/ArtRL/security/advisories/new)
+for `facebookresearch/ArtRL`.
 
 Please include:
 
