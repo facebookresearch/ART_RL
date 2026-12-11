@@ -781,6 +781,21 @@ def test_boot_retries_share_rollout_issue_tracker(
     assert tracker.counts == {"create_retry": 1}
 
 
+def _atomic_mkdir_path(tmp_path: Path) -> str:
+    """PATH whose mkdir fails on an existing directory under contention. uutils
+    mkdir 0.10 (Ubuntu 26.04's default) can report success to two concurrent
+    callers, which defeats the launch claim; GNU's, where installed, does not."""
+    path = os.environ["PATH"]
+    gnu = shutil.which("gnumkdir")
+    version = subprocess.run(["mkdir", "--version"], capture_output=True, text=True).stdout
+    if gnu and "uutils" in version:
+        shim = tmp_path / "gnu-bin"
+        shim.mkdir()
+        (shim / "mkdir").symlink_to(gnu)
+        path = f"{shim}{os.pathsep}{path}"
+    return path
+
+
 @pytest.mark.parametrize("uploaded", [False, True])
 def test_duplicate_launchers_execute_body_once(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, uploaded: bool
@@ -789,12 +804,17 @@ def test_duplicate_launchers_execute_body_once(
     monkeypatch.setattr(daytona_backend, "_EXEC_OUTPUT_DIR", str(tmp_path / "output"))
     monkeypatch.setattr(daytona_backend, "_EXEC_STAGING_DIR", str(tmp_path))
     marker = tmp_path / "count"
+    release = tmp_path / "release"
+    # The body holds until the test releases it, so every duplicate launches
+    # while the first is still running.
     observed = _build_observable_exec(
         _build_exec_command(
-            f"printf x >> {shlex.quote(str(marker))}; sleep 0.2; printf original; exit 7",
+            f"printf x >> {shlex.quote(str(marker))}; "
+            f"while [ ! -e {shlex.quote(str(release))} ]; do sleep 0.01; done; "
+            "printf original; exit 7",
             user="root",
             env=None,
-            timeout=5,
+            timeout=30,
         ),
         "concurrent",
     )
@@ -802,11 +822,18 @@ def test_duplicate_launchers_execute_body_once(
         Path(observed.wrapper_path).parent.mkdir(parents=True, exist_ok=True)
         Path(observed.wrapper_path).write_bytes(observed.wrapper)
     command = observed.uploaded_command if uploaded else observed.inline_command
-    processes = [subprocess.Popen(["bash", "-c", command]) for _ in range(4)]
-    codes = sorted(process.wait(timeout=10) for process in processes)
-    assert codes == [0, 0, 0, 7]
+    env = {**os.environ, "PATH": _atomic_mkdir_path(tmp_path)}
+    processes = [subprocess.Popen(["bash", "-c", command], env=env) for _ in range(4)]
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline and not (
+        marker.exists() and sum(p.poll() is not None for p in processes) == 3
+    ):
+        time.sleep(0.01)
+    assert sorted(p.returncode for p in processes if p.returncode is not None) == [0, 0, 0]
     assert marker.read_text() == "x"
+    release.touch()
+    assert sorted(p.wait(timeout=20) for p in processes) == [0, 0, 0, 7]
     assert Path(observed.status_path).read_text().strip() == "7"
     assert Path(observed.output_path).read_text() == "original"
-    assert subprocess.run(["bash", "-c", command], timeout=5).returncode == 0
+    assert subprocess.run(["bash", "-c", command], env=env, timeout=5).returncode == 0
     assert marker.read_text() == "x"
