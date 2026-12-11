@@ -10,7 +10,7 @@
   <a href="docs/README.md"><img src="https://img.shields.io/badge/docs-hub-0ea5e9" alt="Docs"></a>
   <a href="#install"><img src="https://img.shields.io/badge/python-3.12%2B-3776ab" alt="Python 3.12+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-BSD--3--Clause-blue" alt="License"></a>
-  <a href="#reproduce-our-paper"><img src="https://img.shields.io/badge/paper-preprint%202026-b31b1b" alt="Preprint 2026"></a>
+  <a href="https://yichuan-w.github.io/asset/data_rl_paper.pdf"><img src="https://img.shields.io/badge/paper-preprint%202026-b31b1b" alt="Preprint 2026"></a>
 </p>
 
 <p align="center">
@@ -18,6 +18,7 @@
   <a href="#quick-start">Quick Start</a> &middot;
   <a href="#how-it-works">How It Works</a> &middot;
   <a href="#results">Results</a> &middot;
+  <a href="https://yichuan-w.github.io/asset/data_rl_paper.pdf">Paper</a> &middot;
   <a href="#reproduce-our-paper">Reproduce Paper</a> &middot;
   <a href="docs/README.md">Docs</a> &middot;
   <a href="#citation">Citation</a>
@@ -114,6 +115,8 @@ Print accuracy, mixed-group counts, and rewrite stats anytime with `python -m ex
 
 ## Reproduce Our Paper
 
+Paper: [ART-RL: Adaptively Rewriting Tasks Online for Agentic RL](https://yichuan-w.github.io/asset/data_rl_paper.pdf)
+
 1. **Configure API keys** (Daytona for isolated task sandboxes + Claude for the task-rewriting agent):
    ```bash
    export DAYTONA_API_KEY=dtn_...
@@ -165,7 +168,7 @@ Full CPU suites (matching [`.github/workflows/unit_test_cpu.yaml`](.github/workf
 
 ## Citation
 
-**ART-RL: Adaptively Rewriting Tasks Online for Agentic RL**
+**[ART-RL: Adaptively Rewriting Tasks Online for Agentic RL](https://yichuan-w.github.io/asset/data_rl_paper.pdf)**
 <sub>Yichuan Wang<sup>1,2,*</sup>, Zhifei Li<sup>3,*</sup>, Fangzhou Zhao<sup>1,*</sup>, Jiacheng Zhu<sup>2</sup>, Shuhua Yu<sup>2</sup>, Tianyu Liu<sup>2</sup>, Davide Italiano<sup>2</sup>, Ravi Netravali<sup>3</sup>, Tri Dao<sup>3</sup>, Alex Dimakis<sup>1</sup>, Ion Stoica<sup>1</sup>, Matei Zaharia<sup>1</sup>, Joseph E. Gonzalez<sup>1</sup> &nbsp;&middot;&nbsp; <sup>1</sup>UC Berkeley &middot; <sup>2</sup>Meta Superintelligence Labs &middot; <sup>3</sup>Princeton University</sub>
 
 ```bibtex
@@ -173,7 +176,8 @@ Full CPU suites (matching [`.github/workflows/unit_test_cpu.yaml`](.github/workf
   title={ART-RL: Adaptively Rewriting Tasks Online for Agentic RL},
   author={Yichuan Wang and Zhifei Li and Fangzhou Zhao and Jiacheng Zhu and Shuhua Yu and Tianyu Liu and Davide Italiano and Ravi Netravali and Tri Dao and Alex Dimakis and Ion Stoica and Matei Zaharia and Joseph E. Gonzalez},
   year={2026},
-  note={Preprint}
+  note={Preprint},
+  url={https://yichuan-w.github.io/asset/data_rl_paper.pdf}
 }
 ```
 
