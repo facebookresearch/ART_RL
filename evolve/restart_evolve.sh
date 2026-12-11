@@ -12,7 +12,7 @@
 #
 # Everything derives from TRL_PROFILE and TRL_BASE through
 # evolve_env.sh: the checkout is the profile's, the unit is
-# evolve-<basename of TRL_BASE>, the log is <root>/evolution/loop.log and the
+# evolve-<basename of TRL_BASE>-<8-hex path hash> (tmax/runbook/unit_name.sh), the log is <root>/evolution/loop.log and the
 # environment the unit runs with is snapshotted to <root>/evolution/loop.env.
 # A running loop is found through <root>/evolution/loop.lock (the loop writes
 # host and pid there); when one is alive on this host its whole process group
@@ -67,12 +67,16 @@ fi
 # backslash and double quote escaped): what evolve_env.sh exported plus
 # the credentials it sourced. Session-scoped variables belong to whoever
 # launched it, not to the loop. Under evolution/, which the lineage snapshot
-# never adds wholesale -- it names its files one by one.
+# never adds wholesale -- it names its files one by one. Proxy variables are
+# kept: on a host that reaches Daytona and the model APIs only through a proxy,
+# dropping them leaves every rewrite unable to start a sandbox.
 umask 077
 env | python3 -c '
 import sys
 keep = ("PATH", "HOME", "LANG", "LC_", "SYNTH_", "TRL_", "PYTHONPATH", "SWE_", "TMAX_",
-        "TT_DAYTONA_", "DAYTONA_", "OPENAI_", "CODEX_", "EVOLVE_", "ANTHROPIC_", "TOOL_")
+        "TT_DAYTONA_", "DAYTONA_", "OPENAI_", "CODEX_", "EVOLVE_", "ANTHROPIC_", "TOOL_",
+        "http_proxy", "https_proxy", "no_proxy", "all_proxy",
+        "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY")
 for line in sys.stdin.read().split("\n"):
     if "=" not in line:
         continue

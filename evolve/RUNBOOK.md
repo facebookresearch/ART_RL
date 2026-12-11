@@ -203,7 +203,8 @@ overran the agent budget after every restart — which is why it was halved.
 ## Online evolution
 
 The loop runs `evolve_ondella.py` from the checkout its profile names, as a systemd
-user unit called `evolve-<root>` (the basename of `TRL_BASE`). A user unit rather than a
+user unit called `evolve-<root>`: the basename of `TRL_BASE` plus 8 hex digits of its
+resolved path (`tmax/runbook/unit_name.sh`), so two roots that share a basename never share a unit. A user unit rather than a
 nohup'd process: nohup'd processes are SIGKILLed with the ssh session on <train-host>.
 Which checkout that is depends on whose run it is -- `runbook/profiles/<name>.env` -- and
 a loop another profile owns is restarted by its owner, not from here.
@@ -434,7 +435,7 @@ rewrite is rejected as `null_pass`).
 `evolution/tasks/` holds every task's verifier and reference solution and the full
 rollout transcripts the agent worked from. Treat it as private experiment data.
 
-**Stopping it: `restart_evolve.sh`, or `systemctl --user stop evolve-<root>`, not Ctrl-C.**
+**Stopping it: `restart_evolve.sh`, or `systemctl --user stop evolve-<root>` (the unit name `restart_evolve.sh` prints), not Ctrl-C.**
 Ctrl-C mid-round gets absorbed and you end up with two instances. The loop holds
 `evolution/loop.lock` for its lifetime -- flock on its own node, a 30 s heartbeat on the
 file's mtime for other nodes -- so a second start over the same root exits 1 naming the

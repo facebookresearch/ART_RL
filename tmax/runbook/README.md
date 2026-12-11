@@ -173,8 +173,9 @@ Under the configured experiment root:
 With the run config loaded, inspect or stop the two services:
 
 ```bash
-systemctl --user status "train-$(basename "$TRL_BASE")" "evolve-$(basename "$TRL_BASE")"
-systemctl --user stop "train-$(basename "$TRL_BASE")" "evolve-$(basename "$TRL_BASE")"
+. tmax/runbook/unit_name.sh; S=$(art_rl_unit_suffix "$TRL_BASE")
+systemctl --user status "train-$S" "evolve-$S"
+systemctl --user stop "train-$S" "evolve-$S"
 ```
 
 Evaluation is part of the trainer process. Stopping the trainer stops its

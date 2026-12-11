@@ -6,6 +6,7 @@
 
 """Exercise the startup script without GPUs or real systemd services."""
 
+import hashlib
 import os
 import shutil
 import subprocess
@@ -14,17 +15,24 @@ from pathlib import Path
 import pytest
 
 
+def unit_suffix(root):
+    resolved = os.path.realpath(root)
+    digest = hashlib.sha256(resolved.encode()).hexdigest()[:8]
+    return f"{os.path.basename(resolved)}-{digest}"
+
+
 @pytest.fixture
 def starter(tmp_path):
     source = Path(__file__).resolve().parents[2] / "tmax/runbook"
     checkout = tmp_path / "checkout"
     runbook = checkout / "tmax/runbook"
     runbook.mkdir(parents=True)
-    for name in ("start.sh", "rltrain.env"):
+    for name in ("start.sh", "rltrain.env", "unit_name.sh"):
         shutil.copy2(source / name, runbook / name)
     (runbook / "profiles").mkdir()
     (runbook / "profiles/test.env").write_text(f"TRL_TT={checkout}\n")
     root = tmp_path / "experiment"
+    suffix = unit_suffix(root)
     binaries = tmp_path / "tools"
     binaries.mkdir()
 
@@ -50,7 +58,7 @@ esac
         """
 echo "systemd-run" >> "$TEST_TRACE"
 if [ "${FAIL_TRAIN:-0}" = 1 ]; then exit 1; fi
-touch "$TEST_STATE/train-experiment"
+touch "$TEST_STATE/train-$TEST_SUFFIX"
 while [ "$1" != bash ]; do shift; done
 "$@"
 """,
@@ -65,7 +73,7 @@ echo "train ${1:-start} TB=$SWE_VAL_SAMPLES K=$SWE_TB2_VAL_K eval=$SWE_NUM_EVAL_
         checkout / "evolve/restart_evolve.sh",
         """
 echo "evolve $*" >> "$TEST_TRACE"
-touch "$TEST_STATE/evolve-experiment"
+touch "$TEST_STATE/evolve-$TEST_SUFFIX"
 """,
     )
     (checkout / "backbone/torchtitan/core/torchtitan").mkdir(parents=True)
@@ -106,6 +114,7 @@ SWE_EVAL_GEN_DP=1
         "DAYTONA_API_KEY": "test-key",
         "TEST_TRACE": str(trace),
         "TEST_STATE": str(state),
+        "TEST_SUFFIX": suffix,
     }
 
     def run(*args, **overrides):
@@ -117,11 +126,11 @@ SWE_EVAL_GEN_DP=1
         )
         return result, trace.read_text()
 
-    return run, state
+    return run, state, suffix
 
 
 def test_dry_run_starts_no_services(starter):
-    run, _ = starter
+    run, _, _ = starter
     result, trace = run("--dry-run")
     assert result.returncode == 0, result.stderr
     assert "train --dry-run TB=89 K=5 eval=1" in trace
@@ -130,17 +139,17 @@ def test_dry_run_starts_no_services(starter):
 
 
 def test_start_passes_eval_config_to_trainer_and_starts_loop(starter):
-    run, state = starter
+    run, state, suffix = starter
     result, trace = run()
     assert result.returncode == 0, result.stderr
     assert "evolve 2 120" in trace
     assert "train start TB=89 K=5 eval=1" in trace
-    assert (state / "train-experiment").exists()
+    assert (state / f"train-{suffix}").exists()
 
 
 def test_existing_training_is_not_replaced(starter):
-    run, state = starter
-    (state / "train-experiment").touch()
+    run, state, suffix = starter
+    (state / f"train-{suffix}").touch()
     result, trace = run()
     assert result.returncode == 2
     assert "already running" in result.stderr
@@ -148,15 +157,15 @@ def test_existing_training_is_not_replaced(starter):
 
 
 def test_failed_training_launch_stops_the_new_loop(starter):
-    run, state = starter
+    run, state, suffix = starter
     result, trace = run(FAIL_TRAIN="1")
     assert result.returncode == 1
-    assert "systemctl --user stop evolve-experiment" in trace
-    assert not (state / "evolve-experiment").exists()
+    assert f"systemctl --user stop evolve-{suffix}" in trace
+    assert not (state / f"evolve-{suffix}").exists()
 
 
 def test_missing_checkpoint_root_is_refused_before_anything_starts(starter, tmp_path):
-    run, state = starter
+    run, state, suffix = starter
     config = tmp_path / "run.env"
     config.write_text(
         "".join(line for line in config.read_text().splitlines(True) if not line.startswith("TRL_CKPT_ROOT="))
@@ -166,14 +175,29 @@ def test_missing_checkpoint_root_is_refused_before_anything_starts(starter, tmp_
     assert result.returncode == 2
     assert "set TRL_CKPT_ROOT" in result.stderr
     assert trace == ""
-    assert not (state / "evolve-experiment").exists()
+    assert not (state / f"evolve-{suffix}").exists()
 
 
 def test_missing_core_backbone_is_refused_before_the_loop_starts(starter, tmp_path):
-    run, state = starter
+    run, state, suffix = starter
     shutil.rmtree(tmp_path / "checkout/backbone/torchtitan/core/torchtitan")
     result, trace = run()
     assert result.returncode == 2
     assert "missing core TorchTitan" in result.stderr
     assert "evolve 2 120" not in trace
-    assert not (state / "evolve-experiment").exists()
+    assert not (state / f"evolve-{suffix}").exists()
+
+
+def test_unit_suffix_tells_roots_with_one_basename_apart(tmp_path):
+    helper = Path(__file__).resolve().parents[2] / "tmax/runbook/unit_name.sh"
+    names = []
+    for run in ("a", "b"):
+        root = tmp_path / run / "root"
+        root.mkdir(parents=True)
+        out = subprocess.run(
+            ["bash", "-c", f'. "{helper}"; art_rl_unit_suffix "$1"', "-", str(root)],
+            check=True, text=True, capture_output=True,
+        ).stdout
+        assert out == unit_suffix(root)
+        names.append(out)
+    assert names[0] != names[1] and names[0].startswith("root-")

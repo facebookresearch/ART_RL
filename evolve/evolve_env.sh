@@ -45,7 +45,9 @@ case "$HERE" in "$TT"/*) ;; *) echo "[env] running $TT (profile $TRL_PROFILE); t
 TRL_VENV=${TRL_VENV:-$(sed -n 's/^TRL_VENV=//p' "$PROFILE")}
 [ -n "$TRL_VENV" ] || { echo "[env] set TRL_VENV (the training virtualenv) in the environment or in $PROFILE" >&2; return 2 2>/dev/null || exit 2; }
 PY=$TRL_VENV/bin/python
-UNIT=evolve-$(basename "$TRL_BASE")
+# shellcheck source=../tmax/runbook/unit_name.sh
+. "$TT/tmax/runbook/unit_name.sh"
+UNIT=evolve-$(art_rl_unit_suffix "$TRL_BASE")
 LOG=$TRL_BASE/evolution/loop.log
 
 # Without the daytona env, structural revalidation fails `no_docker`; without

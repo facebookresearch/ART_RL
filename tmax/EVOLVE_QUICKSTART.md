@@ -77,10 +77,10 @@ line per version it picked up.
 `TRL_BASE`, `SYNTH_ENV_FILE` and the three `TT_DAYTONA_*` fleet defaults
 exported, as the runbook shows (`evolve/evolve_env.sh` sets the rest; explicit
 recipe flags win). It
-runs the loop as a systemd user unit named `evolve-<root basename>`, logs to
+runs the loop as a systemd user unit named `evolve-<root basename>-<8-hex path hash>` (printed at start), logs to
 `<root>/evolution/loop.log`, and snapshots the unit's environment to
 `<root>/evolution/loop.env`, which is where to confirm every switch below after
-launch. `systemctl --user stop evolve-<root basename>` stops the loop; training
+launch. `systemctl --user stop <that unit>` stops the loop; training
 continues and signals accumulate until the loop is started again.
 
 The loop needs `codex` and `jq` under `<root>/bin/`, `DAYTONA_API_KEY` (same

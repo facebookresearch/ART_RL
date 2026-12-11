@@ -46,8 +46,10 @@ test -x "$TRL_BASE/bin/jq"
 [ -f "$HOME/.config/daytona/env" ] && . "$HOME/.config/daytona/env"
 : "${DAYTONA_API_KEY:?set DAYTONA_API_KEY or configure ~/.config/daytona/env}"
 EVO=$TRL_TT/evolve
-TRAIN_UNIT=train-$(basename "$TRL_BASE")
-EVOLVE_UNIT=evolve-$(basename "$TRL_BASE")
+# shellcheck source=unit_name.sh
+. "$HERE/unit_name.sh"
+TRAIN_UNIT=train-$(art_rl_unit_suffix "$TRL_BASE")
+EVOLVE_UNIT=evolve-$(art_rl_unit_suffix "$TRL_BASE")
 systemctl --user show-environment >/dev/null
 for unit in "$TRAIN_UNIT" "$EVOLVE_UNIT"; do
     if systemctl --user is-active --quiet "$unit"; then
