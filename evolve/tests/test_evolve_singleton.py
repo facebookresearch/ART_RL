@@ -105,3 +105,25 @@ def test_stale_heartbeat_from_another_node_is_taken_over(tmp_path) -> None:
         assert "some-other-node" not in lock.read_text()
     finally:
         os.close(fd)
+
+
+def test_lock_works_where_ftruncate_is_refused(tmp_path, monkeypatch) -> None:
+    """Some FUSE mounts refuse ftruncate (EOPNOTSUPP); the loop must still start."""
+    import errno
+
+    def refuse(fd, length):
+        raise OSError(errno.EOPNOTSUPP, "Operation not supported")
+
+    monkeypatch.setattr(od.lock_note.os, "ftruncate", refuse)
+    root = layout.Root(tmp_path / "root")
+    lock = root.evolution.loop_lock
+    lock.parent.mkdir(parents=True)
+    lock.write_text("host=elsewhere pid=1 " + "x" * 300 + "\n")
+    os.utime(lock, (0, 0))  # a stale holder on another node
+    fd = od.acquire_singleton(lock)
+    try:
+        note = lock.read_text().strip()
+        assert note.startswith("host=") and f" pid={os.getpid()} " in note
+        assert "x" * 10 not in note
+    finally:
+        os.close(fd)

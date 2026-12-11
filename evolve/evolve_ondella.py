@@ -91,6 +91,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import evolve_codex as ec  # noqa: E402
 from check_tests_leak import tests_leak  # noqa: E402
 import lineage_policy  # noqa: E402
+import lock_note  # noqa: E402
 import feedback_loop as fb  # noqa: E402
 import check_removal_gate  # noqa: E402
 import check_peer_overlap  # noqa: E402
@@ -1665,14 +1666,11 @@ def acquire_singleton(lock_path: Path) -> int:
             f"it there; if it is already dead, its heartbeat goes stale after "
             f"{LOCK_STALE_SEC}s and this start will go through."
         )
-    os.ftruncate(fd, 0)
-    os.write(
+    lock_note.write_note(
         fd,
-        (
-            f"host={host} pid={os.getpid()} "
-            f"started={time.strftime('%Y-%m-%dT%H:%M:%S%z')} "
-            f"argv={' '.join(sys.argv)}\n"
-        ).encode(),
+        f"host={host} pid={os.getpid()} "
+        f"started={time.strftime('%Y-%m-%dT%H:%M:%S%z')} "
+        f"argv={' '.join(sys.argv)}\n",
     )
     threading.Thread(
         target=_heartbeat, args=(fd,), daemon=True, name="evolve-lock-heartbeat"

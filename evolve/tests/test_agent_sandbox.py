@@ -708,3 +708,24 @@ def test_a_second_long_op_waits_for_the_first_instead_of_resetting_it(
     assert "./sandbox check, pid" in lock.read_text()
     for fd in asb._held_locks:
         os.close(fd)
+
+
+def test_op_lock_note_where_ftruncate_is_refused(tmp_path, monkeypatch):
+    import errno
+
+    def refuse(fd, length):
+        raise OSError(errno.EOPNOTSUPP, "Operation not supported")
+
+    monkeypatch.setattr(asb.lock_note.os, "ftruncate", refuse)
+    monkeypatch.setattr(asb, "_held_locks", [])
+    pkg = tmp_path / "pkg"
+    (pkg / "run").mkdir(parents=True)
+    lock = pkg / "run" / "sandbox-op.lock"
+    lock.write_text("./sandbox check, pid 1, since a long time ago " + "@" * 200)
+    asb._one_long_op(pkg, "check")
+    try:
+        note = lock.read_text().strip()
+        assert note.startswith(f"./sandbox check, pid {os.getpid()}") and "@" not in note
+    finally:
+        for fd in asb._held_locks:
+            os.close(fd)

@@ -96,6 +96,7 @@ import tempfile
 import time
 from pathlib import Path
 
+import lock_note  # noqa: E402 -- stdlib-only sibling
 import task_size as ts  # noqa: E402 -- stdlib-only sibling
 import verifier_literals as vl  # noqa: E402 -- stdlib-only sibling
 
@@ -1871,8 +1872,7 @@ def _one_long_op(pkg: Path, op: str) -> None:
             flush=True,
         )
         fcntl.flock(fd, fcntl.LOCK_EX)
-    os.ftruncate(fd, 0)
-    os.pwrite(fd, f"./sandbox {op}, pid {os.getpid()}, since {_now()}".encode(), 0)
+    lock_note.write_note(fd, f"./sandbox {op}, pid {os.getpid()}, since {_now()}")
     _held_locks.append(fd)
 
 
