@@ -49,6 +49,19 @@ PY=$TRL_VENV/bin/python
 . "$TT/tmax/runbook/unit_name.sh"
 UNIT=evolve-$(art_rl_unit_suffix "$TRL_BASE")
 LOG=$TRL_BASE/evolution/loop.log
+# Active rewrites work on node-local disk and publish into the root when done
+# (evolve/rewrite_workspace.py). On a root on network or FUSE storage, working
+# in place is slow and breaks outright where the mount lacks ftruncate (every
+# ./sandbox call and semantic probe fails), so local is the default. Point it at
+# a node-local disk if ~/.cache is not one; EVOLVE_WORK_ROOT=none works in place.
+EVOLVE_WORK_ROOT=${EVOLVE_WORK_ROOT:-${XDG_CACHE_HOME:-$HOME/.cache}/art-rl/evolve_work/${UNIT#evolve-}}
+if [ "$EVOLVE_WORK_ROOT" = none ]; then
+  unset EVOLVE_WORK_ROOT
+else
+  case "$EVOLVE_WORK_ROOT" in /*) ;; *) echo "[env] EVOLVE_WORK_ROOT=$EVOLVE_WORK_ROOT must be absolute" >&2; return 2 2>/dev/null || exit 2 ;; esac
+  mkdir -p "$EVOLVE_WORK_ROOT"
+  export EVOLVE_WORK_ROOT
+fi
 
 # Without the daytona env, structural revalidation fails `no_docker`; without
 # SYNTH_ENV_FILE the loop dies at startup with `no OPENAI_API_KEY`.

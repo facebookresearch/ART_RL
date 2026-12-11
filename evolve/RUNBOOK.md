@@ -256,8 +256,11 @@ to `0`: 0/k signals are ledgered as `deferred`. Export `SWE_EVOLVE_SIMPLIFY=1` b
 in `evolution/loop.env` after launch. Enabling the arm does not establish that its
 rewrites improve student outcomes. The codex arm runs
 `$TRL_BASE/bin/codex`, with `jq` beside it on the agent's PATH for reading the records.
-When the root is remote storage, set `EVOLVE_WORK_ROOT` to an absolute node-local
-directory. The loop then copies the input, rollout records, active rewrite tree,
+`EVOLVE_WORK_ROOT` names a node-local directory for active rewrites. `evolve_env.sh`
+defaults it to `${XDG_CACHE_HOME:-$HOME/.cache}/art-rl/evolve_work/<root unit suffix>`;
+set it to another absolute path if that is not node-local disk, or to `none` to work in
+place (only sensible when the root itself is local). On remote or FUSE storage working in
+place is slow, and on a mount without `ftruncate` every `./sandbox` call fails. The loop copies the input, rollout records, active rewrite tree,
 session homes, and pinned tools there. The durable rewrite directory exists from
 the start with a `running` claim in `rewrite.json` naming the host and local path;
 a finished rewrite is moved in and `rewrite.json` replaced last. A publication that
