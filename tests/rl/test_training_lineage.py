@@ -89,10 +89,14 @@ def test_controller_heartbeat_closes_on_success_or_interruption(tmp_path, crash)
 
         async def training():
             controller._training_activity_phase = "training"
-            await asyncio.sleep(0.04)
-            heartbeat = json.loads(
-                controller.training_lineage.training_activity_path.read_text()
-            )
+            path = controller.training_lineage.training_activity_path
+            # Wait for a beat rather than a fixed time: a loaded host can take
+            # longer than a few intervals to run the writer thread.
+            for _ in range(500):
+                await asyncio.sleep(0.01)
+                if path.exists() and json.loads(path.read_text())["phase"] == "training":
+                    break
+            heartbeat = json.loads(path.read_text())
             assert heartbeat["phase"] == "training"
             assert heartbeat["policy_version"] == 3
             if crash:
