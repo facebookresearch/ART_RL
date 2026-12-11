@@ -43,7 +43,7 @@ Optional extras: `".[dev]"` (local tests &amp; lint), `".[math]"` ($0 free-tier 
 
 ## Quick Start
 
-### 1. Plug ArtRL into any RL loop (5 lines)
+### 1. Plug ART-RL into any RL loop (5 lines)
 
 Works with **TorchTitan, Tinker, veRL, TRL, OpenRLHF, or your own loop**. The trainer and evolver communicate solely through files under one root directory:
 
@@ -71,9 +71,9 @@ Verify your local install offline (~2s, no GPU or API keys):
 uv pip install -e ".[dev]" && art-rl info && art-rl test smoke
 ```
 
-### 2. Try ArtRL for $0 on Tinker's free tier
+### 2. Try ART-RL for $0 on Tinker's free tier
 
-Run a full ArtRL loop (LoRA trainer + asynchronous task author) on math problems with only a `TINKER_API_KEY` and **$0 spend** via Tinker's free tier (`thinkingmachines/Inkling-2-Mini:peft:65536:free`).
+Run a full ART-RL loop (LoRA trainer + asynchronous task author) on math problems with only a `TINKER_API_KEY` and **$0 spend** via Tinker's free tier (`thinkingmachines/Inkling-2-Mini:peft:65536:free`).
 
 First, install the math extra and run a short 6-step smoke test (16 problems, ~25 min) to verify live training and task rewriting end to end:
 
@@ -83,7 +83,7 @@ export TINKER_API_KEY=...
 bash examples/math_tinker_free/run.sh --smoke
 ```
 
-Once the smoke run works, launch a full 50-step ArtRL run on 128 DeepMath-103K problems in one line (pass `--detach` to run in the background, or adjust `--steps` to scale up):
+Once the smoke run works, launch a full 50-step ART-RL run on 128 DeepMath-103K problems in one line (pass `--detach` to run in the background, or adjust `--steps` to scale up):
 
 ```bash
 bash examples/math_tinker_free/run.sh --steps 50
@@ -94,7 +94,7 @@ Print accuracy, mixed-group counts, and rewrite stats anytime with `python -m ex
 ## How It Works
 
 <p align="center">
-  <img src="assets/overview.png" alt="ArtRL training pipeline: RL trainer emitting all-pass/all-fail signals to asynchronous coding agents with two-level memory, decoupled verification, and sandboxed safeguards" width="100%">
+  <img src="assets/overview.png" alt="ART-RL training pipeline: RL trainer emitting all-pass/all-fail signals to asynchronous coding agents with two-level memory, decoupled verification, and sandboxed safeguards" width="100%">
 </p>
 
 - **Trace-guided rewriting:** Reads the live policy's execution traces to make mastered tasks harder (real domain constraints, edge cases) and unreachable tasks solvable (targeted scaffolding).
@@ -115,7 +115,7 @@ Print accuracy, mixed-group counts, and rewrite stats anytime with `python -m ex
 
 ## Reproduce Our Paper
 
-Paper: [ArtRL: Adaptively Rewriting Tasks Online for Agentic RL](https://yichuan-w.github.io/asset/data_rl_paper.pdf)
+Paper: [ART-RL: Adaptively Rewriting Tasks Online for Agentic RL](https://yichuan-w.github.io/asset/data_rl_paper.pdf)
 
 1. **Configure API keys** (Daytona for isolated task sandboxes + Claude for the task-rewriting agent):
    ```bash
@@ -153,7 +153,7 @@ Paper: [ArtRL: Adaptively Rewriting Tasks Online for Agentic RL](https://yichuan
 | Path | Description |
 | --- | --- |
 | `art_rl/` | Python SDK (`ArtRL` in `sdk.py`) and `art-rl` CLI (`cli.py`) |
-| [`examples/math_tinker_free/`](examples/math_tinker_free/README.md) | $0 free-tier Tinker math ArtRL example (`run.sh` and `run_comparison.sh`) |
+| [`examples/math_tinker_free/`](examples/math_tinker_free/README.md) | $0 free-tier Tinker math ART-RL example (`run.sh` and `run_comparison.sh`) |
 | [`evolve/`](evolve/README.md) | Asynchronous task-rewriting loop (`run_loop.py`), verification/audit checks, and task-package utilities |
 | [`tmax/`](tmax/README.md) | Task environment, grading, on-disk contract (`LAYOUT.md`), dataset builders, and GPU launchers (`tmax/runbook/`) |
 | [`harness/`](harness/README.md) | Sandboxes (Daytona, Harbor compose), agent loops (Terminus-2, mini-SWE-agent, OpenHands, Claude Code), and `harness.generation` |
@@ -168,12 +168,12 @@ Full CPU suites (matching [`.github/workflows/unit_test_cpu.yaml`](.github/workf
 
 ## Citation
 
-**[ArtRL: Adaptively Rewriting Tasks Online for Agentic RL](https://yichuan-w.github.io/asset/data_rl_paper.pdf)**
+**[ART-RL: Adaptively Rewriting Tasks Online for Agentic RL](https://yichuan-w.github.io/asset/data_rl_paper.pdf)**
 <sub>Yichuan Wang<sup>1,2,*</sup>, Zhifei Li<sup>3,*</sup>, Fangzhou Zhao<sup>1,*</sup>, Jiacheng Zhu<sup>2</sup>, Shuhua Yu<sup>2</sup>, Tianyu Liu<sup>2</sup>, Davide Italiano<sup>2</sup>, Ravi Netravali<sup>3</sup>, Tri Dao<sup>3</sup>, Alex Dimakis<sup>1</sup>, Ion Stoica<sup>1</sup>, Matei Zaharia<sup>1</sup>, Joseph E. Gonzalez<sup>1</sup> &nbsp;&middot;&nbsp; <sup>1</sup>UC Berkeley &middot; <sup>2</sup>Meta Superintelligence Labs &middot; <sup>3</sup>Princeton University</sub>
 
 ```bibtex
 @misc{wang2026artrl,
-  title={ArtRL: Adaptively Rewriting Tasks Online for Agentic RL},
+  title={ART-RL: Adaptively Rewriting Tasks Online for Agentic RL},
   author={Yichuan Wang and Zhifei Li and Fangzhou Zhao and Jiacheng Zhu and Shuhua Yu and Tianyu Liu and Davide Italiano and Ravi Netravali and Tri Dao and Alex Dimakis and Ion Stoica and Matei Zaharia and Joseph E. Gonzalez},
   year={2026},
   note={Preprint},
