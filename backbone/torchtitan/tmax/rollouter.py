@@ -1338,16 +1338,18 @@ _RUN_DIR_UNSET_LOGGED = False
 def _run_dir() -> layout.Run | None:
     """The run directory this process writes under, or None when the launcher
     exported no ``TRL_RUN_DIR`` (a smoke test, a bare ``python -m``). None means
-    every writer in this module writes nothing. Said once, at INFO: a run that
-    silently produces no records is indistinguishable from one whose records
-    were lost."""
+    every writer in this module writes nothing. Said once, as a warning: with
+    no signals the evolve loop has nothing to rewrite, so the run is fixed-task
+    RL, and a run that silently produces no records is indistinguishable from
+    one whose records were lost."""
     global _RUN_DIR_UNSET_LOGGED
     run = layout.Run.from_env()
     if run is None and not _RUN_DIR_UNSET_LOGGED:
         _RUN_DIR_UNSET_LOGGED = True
-        logger.info(
+        logger.warning(
             "[tmax] TRL_RUN_DIR is unset: rollout records, evolution signals, "
-            "advisories and pane dumps are off"
+            "advisories and pane dumps are off (no task evolution; launch "
+            "through launch_9b.sh / launch_slurm.sh with TRL_BASE set)"
         )
     return run
 

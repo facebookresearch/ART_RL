@@ -536,3 +536,54 @@ def test_configure_monarch_runtime_uses_valid_keys(monkeypatch):
     assert seen["get_actor_state_max_idle"] == "1001s"
     assert seen["mesh_orphan_timeout"] == "24h"
     assert seen["mesh_proc_spawn_max_idle"] == "23h"
+
+
+def _slurm_env(**extra):
+    env = {
+        **os.environ,
+        "SLURM_JOB_NODELIST": "gpu[01-02]",
+        "SWE_DP_SHARD": "8",
+        "SWE_NUM_GENERATORS": "7",
+        "SWE_GEN_DP": "1",
+        "SWE_NUM_EVAL_GENERATORS": "1",
+        "SWE_EVAL_GEN_DP": "1",
+        **extra,
+    }
+    for key in ("TRL_BASE", "TRL_RUN_DIR", "ART_RL_FIXED_TASKS"):
+        if key not in extra:
+            env.pop(key, None)
+    return env
+
+
+def test_launch_slurm_refuses_to_run_without_a_root():
+    """Without TRL_RUN_DIR the trainer writes no signals: evolution would be
+    off without a word, so a launch with no root stops before any worker."""
+    import subprocess
+    from pathlib import Path
+
+    script = Path(__file__).resolve().parents[2] / "tmax/runbook/launch_slurm.sh"
+    res = subprocess.run(["bash", str(script)], env=_slurm_env(), capture_output=True, text=True)
+    assert res.returncode == 2
+    assert "ART_RL_FIXED_TASKS=1" in res.stderr
+
+
+def test_launch_slurm_puts_the_run_under_the_root(tmp_path):
+    import subprocess
+    from pathlib import Path
+
+    script = Path(__file__).resolve().parents[2] / "tmax/runbook/launch_slurm.sh"
+    (tmp_path / "data/mix").mkdir(parents=True)
+    (tmp_path / "data/mix/live.jsonl").write_text("{}\n")
+    res = subprocess.run(
+        ["bash", str(script), "--dry-run"],
+        env=_slurm_env(TRL_BASE=str(tmp_path)),
+        capture_output=True, text=True, check=True,
+    )
+    assert f"TRL_RUN_DIR={tmp_path}/runs/tmax-slurm--" in res.stdout
+    assert f"--dump_folder {tmp_path}/runs/tmax-slurm--" in res.stdout
+    res = subprocess.run(
+        ["bash", str(script), "--dry-run"],
+        env=_slurm_env(ART_RL_FIXED_TASKS="1"),
+        capture_output=True, text=True, check=True,
+    )
+    assert "TRL_RUN_DIR=<unset: fixed-task RL" in res.stdout

@@ -37,6 +37,9 @@
 #   RL_EVAL_NODES                 override eval node count (default: 0 if eval fits on gen
 #                                 hosts, else ceil(eval_gpus / gpus))
 #   RL_HOST_SUFFIX                optional DNS suffix appended to Slurm hostnames (default: "")
+#   TRL_BASE                      experiment root (required unless TRL_RUN_DIR or ART_RL_FIXED_TASKS=1);
+#                                 each launch writes under $TRL_BASE/runs/tmax-slurm--<stamp>
+#   ART_RL_FIXED_TASKS            1 = no run directory, no evolution signals (fixed-task RL)
 #   RL_DUMP_FOLDER                trainer dump_folder (default: ${TRL_RUN_DIR:-$PWD}/trainer)
 #   RL_WORKER_LOG_PATTERN         per-node srun worker log pattern (default: ${RL_DUMP_FOLDER}/worker_logs/monarch_worker_%N.log)
 set -euo pipefail
@@ -228,6 +231,33 @@ export MONARCH_MESH_PROC_SPAWN_MAX_IDLE=${MONARCH_MESH_PROC_SPAWN_MAX_IDLE:-24h}
 _worker_hosts=("${_trainer_hosts[@]}" "${_gen_hosts[@]}" ${_eval_hosts[@]+"${_eval_hosts[@]}"})
 _worker_nodelist=$(IFS=,; echo "${_worker_hosts[*]}")
 
+# ---- the run directory -------------------------------------------------------
+# The trainer writes zero-variance signals, rollout records and the mix it read
+# under TRL_RUN_DIR; with it unset it writes none of them, the evolve loop gets
+# nothing to rewrite, and the run is fixed-task RL without saying so. So, as in
+# launch_9b.sh, each launch gets runs/<prefix>--<UTC stamp> under the root
+# (TRL_BASE), and a missing root is an error. ART_RL_FIXED_TASKS=1 is the
+# explicit way to train without evolution.
+if [ -z "${TRL_RUN_DIR:-}" ] && [ "${ART_RL_FIXED_TASKS:-0}" != 1 ]; then
+    if [ -z "${TRL_BASE:-}" ] || [ ! -s "$TRL_BASE/data/mix/live.jsonl" ]; then
+        echo "[launch_slurm] TRL_BASE=${TRL_BASE:-<unset>} is not an experiment root (no data/mix/live.jsonl)." >&2
+        echo "[launch_slurm] Export TRL_BASE (the root repro_9b.sh / new_root.py prepared) so evolution runs," >&2
+        echo "[launch_slurm] or set ART_RL_FIXED_TASKS=1 to train on the fixed task pool deliberately." >&2
+        [ "$DRY_RUN" -eq 1 ] || exit 2
+    fi
+    _stamp=$(date -u +%Y%m%d-%H%M%SZ)
+    TRL_RUN_DIR=${TRL_BASE:-<TRL_BASE>}/runs/tmax-slurm--$_stamp
+    if [ "$DRY_RUN" -eq 0 ]; then
+        mkdir -p "$TRL_BASE/runs"
+        mkdir "$TRL_RUN_DIR"   # not -p: two launches in one second must not share it
+        printf '{"run": "%s", "started": "%s", "launcher": "launch_slurm.sh"}\n' \
+            "$(basename "$TRL_RUN_DIR")" "$_stamp" > "$TRL_RUN_DIR/launch.json"
+        ln -sfn "$(basename "$TRL_RUN_DIR")" "$TRL_BASE/runs/latest.incoming"
+        mv -T "$TRL_BASE/runs/latest.incoming" "$TRL_BASE/runs/latest"
+    fi
+fi
+[ -n "${TRL_RUN_DIR:-}" ] && export TRL_RUN_DIR
+
 RL_DUMP_FOLDER=${RL_DUMP_FOLDER:-${TRL_RUN_DIR:-$PWD}/trainer}
 RL_WORKER_LOG_PATTERN=${RL_WORKER_LOG_PATTERN:-${RL_WORKER_LOG:-${RL_DUMP_FOLDER}/worker_logs/monarch_worker_%N.log}}
 
@@ -247,6 +277,7 @@ fi
 
 echo "[launch_slurm] nodes=${#_hosts[@]} (controller=${_ctrl_host:-shared} trainer=${#_trainer_hosts[@]} generator=${#_gen_hosts[@]} eval=${#_eval_hosts[@]})"
 echo "[launch_slurm] RL_GPUS_PER_NODE=$RL_GPUS_PER_NODE"
+echo "[launch_slurm] TRL_RUN_DIR=${TRL_RUN_DIR:-<unset: fixed-task RL, no evolution signals>}"
 echo "[launch_slurm] RL_TRAINER_HOST_ADDRS=$RL_TRAINER_HOST_ADDRS"
 echo "[launch_slurm] RL_GENERATOR_HOST_ADDRS=$RL_GENERATOR_HOST_ADDRS"
 [ -n "${RL_EVAL_GENERATOR_HOST_ADDRS:-}" ] && echo "[launch_slurm] RL_EVAL_GENERATOR_HOST_ADDRS=$RL_EVAL_GENERATOR_HOST_ADDRS"

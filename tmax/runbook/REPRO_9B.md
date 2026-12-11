@@ -59,15 +59,34 @@ hosts x 8 single-GPU engines + 4 TB-2.1 eval hosts x 8 single-GPU engines), use
 [`launch_slurm.sh`](launch_slurm.sh) inside a Slurm allocation (or start
 [`monarch_worker.py`](monarch_worker.py) per worker node and export
 `RL_TRAINER_HOST_ADDRS`, `RL_GENERATOR_HOST_ADDRS`, and optionally
-`RL_EVAL_GENERATOR_HOST_ADDRS` before running `python -m backbone.torchtitan.rl.train`):
+`RL_EVAL_GENERATOR_HOST_ADDRS` before running `python -m backbone.torchtitan.rl.train`; on
+that path also `mkdir` a run directory under `$TRL_BASE/runs/` and export it as
+`TRL_RUN_DIR`, or the trainer writes no signals and evolution is off).
+
+Evolution is part of the recipe on every layout: the trainer writes zero-variance
+signals under the run directory and the evolve loop rewrites those tasks. Prepare
+the root once on storage every node can read, start the loop on one host that
+stays up, then launch training:
 
 ```bash
-# Example: 16-node 9B layout inside `salloc -N 16` / `sbatch -N 16`
-set -a; . tmax/runbook/recipes/qwen35_9b.env; set +a
+# 1. Prepare the seed mix, TB-2.1 eval set and experiment root (no training yet).
+#    Writes <root>-inputs/qwen35_9b.run.env: the recipe plus this root's paths.
+bash tmax/runbook/repro_9b.sh --root /abs/exp/qwen35-9b --venv /abs/venv \
+    --model /abs/Qwen3.5-9B --ckpt-root /abs/local-ckpt --prepare-only
+
+# 2. Load the run config (TRL_BASE, TRL_PROFILE, the recipe) on the launching host.
+set -a; . tmax/runbook/rltrain.env; . /abs/exp/qwen35-9b-inputs/qwen35_9b.run.env; set +a
 export DAYTONA_API_KEY=... ANTHROPIC_API_KEY=...
-export TRL_MODEL=/abs/Qwen3.5-9B TRL_VENV=/abs/venv \
-       SWE_PROMPT_DATA=/abs/exp/qwen35-9b/data/mix/live.jsonl \
-       SWE_TB2_VAL_DATA=/abs/exp/qwen35-9b/tb2_1.jsonl \
+
+# 3. Start the evolve loop (systemd user unit; logs to $TRL_BASE/evolution/loop.log).
+#    Active rewrites work under EVOLVE_WORK_ROOT, by default node-local
+#    ~/.cache/art-rl/evolve_work/...; set it to a node-local disk if ~/.cache is not one.
+bash evolve/restart_evolve.sh "$EVOLVE_WORKERS" 120
+
+# 4. Train: 16-node 9B layout inside `salloc -N 16` / `sbatch -N 16`. The launcher
+#    creates $TRL_BASE/runs/tmax-slurm--<stamp> and exports TRL_RUN_DIR, so the
+#    trainer's signals reach the loop; it refuses to start without a root.
+export SWE_PROMPT_DATA=$TRL_BASE/data/mix/live.jsonl \
        RL_CONTROLLER_NODE=1 \
        SWE_DP_SHARD=8 SWE_DP_REPLICATE=3 \
        SWE_NUM_GENERATORS=64 SWE_GEN_DP=1 \
@@ -75,8 +94,13 @@ export TRL_MODEL=/abs/Qwen3.5-9B TRL_VENV=/abs/venv \
        SWE_ROLLOUT_CONCURRENCY=1904 SWE_EVAL_ROLLOUT_CONCURRENCY=445 \
        SWE_NUM_EVAL_ROLLOUT_WORKERS=16 \
        SWE_PACK_GENERATORS=1 SWE_PACKED_GPU_ORDINAL_FIX=1 SWE_TS_REPLICA_DEDUP=1
-bash tmax/runbook/launch_slurm.sh --dry-run
+bash tmax/runbook/launch_slurm.sh --dry-run   # check the split, then drop --dry-run
 ```
+
+Check that evolution is live once training runs: `$TRL_BASE/runs/latest/` gains
+signal files within the first steps, and `evolution/loop.log` shows rewrites
+starting. `ART_RL_FIXED_TASKS=1` is the only way to launch without a root, for a
+deliberate fixed-task baseline.
 
 On a single 8-GPU host (`repro_9b.sh` / `launch_9b.sh`), the recipe keeps the
 same batch (`32 x 12`, off-policy 5) and scales rollout concurrency proportionally
