@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+# All rights reserved.
+#
+# This source code is licensed under the BSD-style license found in the
+# LICENSE file in the root directory of this source tree.
+
 # (Re)start the evolve loop for one experiment root as a systemd user unit.
 #
 #   TRL_PROFILE=example TRL_BASE=<root> SYNTH_ENV_FILE=<env file> TT_DAYTONA_CPU=1 TT_DAYTONA_MEM_GB=2 \

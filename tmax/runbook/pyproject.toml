@@ -1,3 +1,9 @@
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+# All rights reserved.
+#
+# This source code is licensed under the BSD-style license found in the
+# LICENSE file in the root directory of this source tree.
+
 # uv/PEP-621 project describing the exact environment of the reference 9B run.
 #
 # This exists so `uv lock` / `uv sync` can rebuild the venv. It is a description of

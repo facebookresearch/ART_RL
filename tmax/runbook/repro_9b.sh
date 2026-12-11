@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+# All rights reserved.
+#
+# This source code is licensed under the BSD-style license found in the
+# LICENSE file in the root directory of this source tree.
+
 # Reproduce the 9B ART-RL run paper Qwen3.5-9B on one GPU host: prepare the 1,247-task
 # seed set and the TB2.1 eval set, create an experiment root, write a profile and a run
 # config over recipes/qwen35_9b.env, and start training + the evolve loop (start.sh).

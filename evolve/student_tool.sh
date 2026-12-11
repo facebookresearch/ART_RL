@@ -1,4 +1,10 @@
 #!/bin/bash
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+# All rights reserved.
+#
+# This source code is licensed under the BSD-style license found in the
+# LICENSE file in the root directory of this source tree.
+
 # The author's student tool (student_tool.py, EVOLVE_STUDENT_TOOL=1): `./student help` lists the subcommands.
 # evolve_ondella copies this file into the package as ./student; the caller exports EVOLVE_HARNESS_DIR (as for
 # ./sandbox), with $HERE as the fallback for running the script in place.

@@ -1,4 +1,10 @@
 #!/bin/bash
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+# All rights reserved.
+#
+# This source code is licensed under the BSD-style license found in the
+# LICENSE file in the root directory of this source tree.
+
 # The evolve loop's environment for one experiment root, shared by
 # restart_evolve.sh (the unit) and a foreground dev round. Source it with
 # TRL_PROFILE, TRL_BASE and SYNTH_ENV_FILE set (TRL_VENV too, unless the profile

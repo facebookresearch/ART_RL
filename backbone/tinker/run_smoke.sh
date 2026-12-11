@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+# All rights reserved.
+#
+# This source code is licensed under the BSD-style license found in the
+# LICENSE file in the root directory of this source tree.
+
 # Start the Tinker trainer as a systemd user unit on this host.
 #
 #   [TINKER_ENV_FILE=<run env>] bash run_smoke.sh <lora rank> <lr> <budget usd | cap=<usd>> [extra train.py args...]

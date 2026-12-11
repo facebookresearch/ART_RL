@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+# All rights reserved.
+#
+# This source code is licensed under the BSD-style license found in the
+# LICENSE file in the root directory of this source tree.
+
 # Keep one copy of a run's newest complete checkpoint on shared storage.
 #
 #   TRL_BASE=... ckpt_mirror.sh [run dir]      # default: $TRL_BASE/runs/latest

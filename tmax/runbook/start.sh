@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+# All rights reserved.
+#
+# This source code is licensed under the BSD-style license found in the
+# LICENSE file in the root directory of this source tree.
+
 # Start training, dedicated TB evaluation, and evolution from one configuration.
 set -euo pipefail
 trap 'echo "start failed at line $LINENO; check the run config and the output above" >&2' ERR

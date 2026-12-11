@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+# All rights reserved.
+#
+# This source code is licensed under the BSD-style license found in the
+# LICENSE file in the root directory of this source tree.
+
 # Score one checkpoint on Terminal-Bench 2.1 with the trainer's own eval recipe.
 #
 #   TRL_MODEL=/path/Qwen3.5-9B TRL_VENV=/path/venv SWE_TB2_DATA=/path/tb2_1_eval.jsonl \

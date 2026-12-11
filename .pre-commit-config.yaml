@@ -1,3 +1,9 @@
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+# All rights reserved.
+#
+# This source code is licensed under the BSD-style license found in the
+# LICENSE file in the root directory of this source tree.
+
 # Upstream TorchTitan's lint configuration, adapted to this repository's layout:
 # - upstream's 'build' is unanchored; only build/ directories are excluded;
 # - recorded artifacts the fixers must not rewrite: the rewriter prompts that evolve/tests

@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+# All rights reserved.
+#
+# This source code is licensed under the BSD-style license found in the
+# LICENSE file in the root directory of this source tree.
+
 # Keep a Tinker run going to its --max-steps across stops it can resume from: waits for the
 # current run's `event=done`, and when that run ended on its own --max-steps below the target
 # here, or on Tinker's "checkpoint storage limit" (the trainer's log says so), starts
