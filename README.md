@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/facebookresearch/ART_RL/actions/workflows/unit_test_cpu.yaml"><img src="https://github.com/facebookresearch/ART_RL/actions/workflows/unit_test_cpu.yaml/badge.svg" alt="CPU Tests"></a>
+  <a href="https://github.com/facebookresearch/ArtRL/actions/workflows/unit_test_cpu.yaml"><img src="https://github.com/facebookresearch/ArtRL/actions/workflows/unit_test_cpu.yaml/badge.svg" alt="CPU Tests"></a>
   <a href="docs/README.md"><img src="https://img.shields.io/badge/docs-hub-0ea5e9" alt="Docs"></a>
   <a href="#install"><img src="https://img.shields.io/badge/python-3.12%2B-3776ab" alt="Python 3.12+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-BSD--3--Clause-blue" alt="License"></a>
@@ -14,10 +14,10 @@
 </p>
 
 <p align="center">
+  <a href="#results">Results</a> &middot;
+  <a href="#how-it-works">How It Works</a> &middot;
   <a href="#install">Install</a> &middot;
   <a href="#quick-start">Quick Start</a> &middot;
-  <a href="#how-it-works">How It Works</a> &middot;
-  <a href="#results">Results</a> &middot;
   <a href="https://yichuan-w.github.io/asset/data_rl_paper.pdf">Paper</a> &middot;
   <a href="#reproduce-our-paper">Reproduce Paper</a> &middot;
   <a href="docs/README.md">Docs</a> &middot;
@@ -30,12 +30,34 @@
 
 Fixed RL task pools plateau once easy tasks reach `all pass` and hard tasks stay `all fail`, since both yield zero advantage. **ArtRL** runs asynchronous coding agents alongside your trainer. Whenever a group has zero variance, an agent reads the rollout traces, rewrites the task harder or easier, verifies it in a fresh sandbox, and hot-reloads it back into training with **zero trainer wait**, delivering **1.7x to 2.0x** the RL gain of fixed-task training on Terminal-Bench 2.1.
 
+## Results
+
+<p align="center">
+  <img src="assets/results_curves.png" alt="Terminal-Bench 2.1 scaling curves across Qwen3.5 9B, 35B-A3B, and 122B-A10B over RL steps, and held-out transfer on SWE-bench Pro V2 and AutomationBench" width="100%">
+</p>
+
+- **Terminal-Bench 2.1 (RL alone, no SFT):** Delivers **1.7x to 2.0x** the RL gain of Fixed-task RL on avg@5 (**40.2%** vs. 31.0% on Qwen3.5-9B; **46.1%** vs. 39.6% on Qwen3.5-35B-A3B, beating 122B Base; **56.0%** vs. 50.8% on Qwen3.5-122B-A10B at step 200) and lifts pass@5 task coverage from 40.4% &rarr; **59.6%** (9B), 49.4% &rarr; **64.0%** (35B-A3B), and 61.8% &rarr; **73.0%** (122B-A10B).
+- **Held-out domain &amp; harness transfer (Qwen3.5-9B):** Lifts SWE-bench Pro V2 to **57.2%** (vs. 54.1% Fixed / 40.3% Base), AutomationBench full pass to **21.7%** (vs. 16.2% / 10.6%), AIME 2025 to **93.9%** (vs. 88.3%), and HLE pass@3 to **25.2%** (vs. 20.9%), while beating Fixed-task RL by **+5 to +11** avg@5 across four unseen agent harnesses.
+- **Verified &amp; hack-resistant:** **0 / 874** test leaks across audited revisions, and **0.0%** hack rate (`0 / 309`) on Impossible-LiveCodeBench (Terminus-2 conflicting split), with less than half the attempted-hack rate of Fixed-task RL (4.2% vs. 10.7%).
+- **Zero trainer wait:** Median RL step time stays flat (**416.5 s** vs. 419.6 s Fixed-task RL, **5.1x** faster than synchronous rewriting), with **99%** of rewrites landing before the task returns.
+
+## How It Works
+
+<p align="center">
+  <img src="assets/overview.png" alt="ArtRL training pipeline: RL trainer emitting all-pass/all-fail signals to asynchronous coding agents with two-level memory, decoupled verification, and sandboxed safeguards" width="100%">
+</p>
+
+- **Trace-guided rewriting:** Reads the live policy's execution traces to make mastered tasks harder (real domain constraints, edge cases) and unreachable tasks solvable (targeted scaffolding).
+- **Two-level task memory:** Combines each task's own revision history with peer tasks' current outcomes to keep revisions calibrated to the live policy.
+- **Decoupled verification:** A separate verifier session authors grading tests without seeing the reference solution; every revision must pass reference, untouched-workspace, and mock-attempt probes in fresh sandboxes.
+- **Zero trainer wait:** `evolve/` runs asynchronously on CPU and atomically publishes versioned mixes (`data/mix/live.jsonl`) without ever pausing rollouts or gradient steps.
+
 ## Install
 
 Requires Python `3.12+` and [uv](https://docs.astral.sh/uv/):
 
 ```bash
-git clone https://github.com/facebookresearch/ART_RL.git && cd ART_RL
+git clone https://github.com/facebookresearch/ArtRL.git && cd ArtRL
 uv pip install -e ".[evolve]"
 ```
 
@@ -90,28 +112,6 @@ bash examples/math_tinker_free/run.sh --steps 50
 ```
 
 Print accuracy, mixed-group counts, and rewrite stats anytime with `python -m examples.math_tinker_free.report exp/math-artrl`. For offline `--dry-run` checks, the Fixed-task RL comparison (`run_comparison.sh`), and full results, see [`examples/math_tinker_free/README.md`](examples/math_tinker_free/README.md). For terminal-agent Tinker LoRA RL and Hugging Face export, see [`backbone/tinker/README.md`](backbone/tinker/README.md).
-
-## How It Works
-
-<p align="center">
-  <img src="assets/overview.png" alt="ART-RL training pipeline: RL trainer emitting all-pass/all-fail signals to asynchronous coding agents with two-level memory, decoupled verification, and sandboxed safeguards" width="100%">
-</p>
-
-- **Trace-guided rewriting:** Reads the live policy's execution traces to make mastered tasks harder (real domain constraints, edge cases) and unreachable tasks solvable (targeted scaffolding).
-- **Two-level task memory:** Combines each task's own revision history with peer tasks' current outcomes to keep revisions calibrated to the live policy.
-- **Decoupled verification:** A separate verifier session authors grading tests without seeing the reference solution; every revision must pass reference, untouched-workspace, and mock-attempt probes in fresh sandboxes.
-- **Zero trainer wait:** `evolve/` runs asynchronously on CPU and atomically publishes versioned mixes (`data/mix/live.jsonl`) without ever pausing rollouts or gradient steps.
-
-## Results
-
-<p align="center">
-  <img src="assets/results_curves.png" alt="Terminal-Bench 2.1 scaling curves across Qwen3.5 9B, 35B-A3B, and 122B-A10B, and held-out transfer on SWE-bench Pro V2 and AutomationBench" width="100%">
-</p>
-
-- **Terminal-Bench 2.1 (RL alone, no SFT, 1,247 seed tasks):** Delivers **1.7x to 2.0x** the RL gain of Fixed-task RL on avg@5 (**40.2%** vs. 31.0% on Qwen3.5-9B; **46.1%** vs. 39.6% on Qwen3.5-35B-A3B, beating 122B Base; **56.0%** vs. 50.8% on Qwen3.5-122B-A10B at step 200) and lifts pass@5 task coverage from 40.4% &rarr; **59.6%** (9B), 49.4% &rarr; **64.0%** (35B-A3B), and 61.8% &rarr; **73.0%** (122B-A10B).
-- **Held-out domain &amp; harness transfer (Qwen3.5-9B):** Lifts SWE-bench Pro V2 to **57.2%** (vs. 54.1% Fixed / 40.3% Base), AutomationBench full pass to **21.7%** (vs. 16.2% / 10.6%), AIME 2025 to **93.9%** (vs. 88.3%), and HLE pass@3 to **25.2%** (vs. 20.9%), while beating Fixed-task RL by **+5 to +11** avg@5 across four unseen agent harnesses.
-- **Verified &amp; hack-resistant:** **0 / 874** test leaks across audited revisions, and **0.0%** hack rate (`0 / 309`) on Impossible-LiveCodeBench (Terminus-2 conflicting split), with less than half the attempted-hack rate of Fixed-task RL (4.2% vs. 10.7%).
-- **Zero trainer wait:** Median RL step time stays flat (**416.5 s** vs. 419.6 s Fixed-task RL, **5.1x** faster than synchronous rewriting), with **99%** of rewrites landing before the task returns.
 
 ## Reproduce Our Paper
 
