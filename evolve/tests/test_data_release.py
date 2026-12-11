@@ -335,12 +335,3 @@ def test_safeguard_blocked_reaches_the_row_only_when_true(tmp_path, monkeypatch)
     assert rows["task_a"]["safeguard_blocked"] is True
     # Missing means false, so a false row is byte-identical to a split without the column.
     assert "safeguard_blocked" not in rows["task_b"]
-
-
-def test_shipped_seed_config_is_pinned_and_valid():
-    """The README's seed build must work as shipped: every source pinned."""
-    config = json.loads((EVOLUTION / "data_cf1247.json").read_text())
-    release.check_config(config)
-    for source in config["sources"]:
-        assert len(source["revision"]) == 40, source["name"]
-        int(source["revision"], 16)

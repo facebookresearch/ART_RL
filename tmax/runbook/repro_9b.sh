@@ -119,7 +119,7 @@ ok "work dir $WORK"
 if [ -z "$SEED_RELEASE" ]; then
     check "seed config $RELEASE_CONFIG" "seed config $RELEASE_CONFIG" test -s "$RELEASE_CONFIG"
     if [ -s "$RELEASE_CONFIG" ] && grep -q 'SET_40_CHAR_COMMIT_SHA' "$RELEASE_CONFIG"; then
-        problem "$RELEASE_CONFIG revision is not pinned yet (set each source's 40-char HF commit SHA, or pass --seed-release DIR / --seed-config FILE)"
+        problem "$RELEASE_CONFIG revision is not pinned yet (set the 40-char commit SHA for StarTrail-org/data-rl, or pass --seed-release DIR / --seed-config FILE)"
     fi
 fi
 if [ -z "$SEED_RELEASE" ] && [ -n "$(git -C "$CHECKOUT" status --porcelain --untracked-files=no)" ]; then

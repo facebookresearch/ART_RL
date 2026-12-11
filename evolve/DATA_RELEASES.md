@@ -40,9 +40,8 @@ To add another source, append an entry to the configuration:
 }
 ```
 
-`data_cf1247.json` builds the final 1,247-task seed release, the one the paper's
-runs trained on, from the public Hugging Face snapshots `Fzz1/tb-training-mix-agentpick` and `Fzz1/tb-full-data` (pinned commits in `evolve/data_cf1247.json`); the build is anonymous (no HF token needed) and its
-`mix.jsonl` SHA256 is `5b5d3e59bd001b0085c42cd015626a4ecc542042cd45562e09e92b0c798cae45`. Its task packages ship no
+`data_cf1247.json` builds the final 1,247-task seed release from
+`StarTrail-org/data-rl` (copied from CalibForge). Its task packages ship no
 `solution/`; the reference solution is stored in the row's `solution` column as
 a recorded action list. During preparation, the `tmax_reaudit` adapter writes
 that column to `solution/gpt6_actions.json` because evolution reads the

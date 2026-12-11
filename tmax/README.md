@@ -114,7 +114,7 @@ fp32 master params with bf16 FSDP compute, fused AdamW lr 1e-6 / betas (0.9, 0.9
 
 ## Data
 
-For the consolidated 1,247-task seed release (`evolve/data_cf1247.json`) and
+For the consolidated 1,247-task seed release (`StarTrail-org/data-rl`) and
 prepared release workflow, see [`evolve/DATA_RELEASES.md`](../evolve/DATA_RELEASES.md).
 For preparing custom Harbor-format seed corpora from Hugging Face datasets,
 see [`README_SEED_DATA.md`](README_SEED_DATA.md).
