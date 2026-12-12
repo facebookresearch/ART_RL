@@ -34,6 +34,8 @@ RELEASE_CONFIG=$CHECKOUT/evolve/seeds.json
 # sha256 of the files the 9B paper run read: the release's mix.jsonl (release 81c884bd, built by
 # an older checkout) and its TB2.1 eval JSONL (TB2.1 with environment patches, 2026-10-26).
 PAPER_9B_MIX_SHA=5b5d3e59bd001b0085c42cd015626a4ecc542042cd45562e09e92b0c798cae45
+# training_content_sha256 of the paper rows selected by the 1,235 public IDs.
+SCREENED_CONTENT_SHA=c62d9592fdbaa3103e3ba6a7d240491965c5f4dfdb79a39abbf67acdc5e420c3
 PAPER_9B_TB21_SHA=40c72c14efc9043326de3ab26c23723fe44463e9378ccfd7fb8b3fcde0a693f1
 
 usage() {
@@ -296,8 +298,20 @@ fi
 if [ "$MODE" != dry ]; then
     rows=$(wc -l < "$RELEASE/mix.jsonl")
     echo "  release $RELEASE: $rows rows"
-    [ "$rows" -eq 1235 ] || echo "  WARNING: expected 1235 rows in the seed mix (got $rows)" >&2
-    sha_check "$RELEASE/mix.jsonl" "$PAPER_9B_MIX_SHA" "seed mix"
+    if [ "$rows" -eq 1235 ]; then
+        content_sha=$("${PYENV[@]}" "$PY" -c \
+            'import sys; from tmax.reaudit_snapshot import training_content_sha256; print(training_content_sha256(sys.argv[1]))' \
+            "$RELEASE/mix.jsonl")
+        if [ "$content_sha" = "$SCREENED_CONTENT_SHA" ]; then
+            echo "  All 1,235 training rows match the screened reference after excluding source, corpus and order."
+        else
+            echo "  WARNING: seed row content differs from the screened reference ($content_sha, see REPRO_9B.md)" >&2
+        fi
+    elif [ "$rows" -eq 1247 ]; then
+        sha_check "$RELEASE/mix.jsonl" "$PAPER_9B_MIX_SHA" "seed mix"
+    else
+        echo "  No reference digest for a custom $rows-row mix." >&2
+    fi
 fi
 
 echo "== 2. TB2.1 eval set (89 tasks, environment patches on)"

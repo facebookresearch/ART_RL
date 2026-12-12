@@ -4,6 +4,7 @@
 # This source code is licensed under the BSD-style license found in the
 # LICENSE file in the root directory of this source tree.
 
+import hashlib
 import importlib.util
 import io
 import json
@@ -316,6 +317,38 @@ def test_unsolved_rows_stay_without_the_switch(tmp_path, monkeypatch):
     assert not (output / "sources/seed_corpus/tasks/task_b/solution").exists()
 
 
+def test_package_checks_precede_solution_materialization_and_survive_resume(
+    tmp_path, monkeypatch
+):
+    config, _ = action_fixture(tmp_path, monkeypatch, skip_unsolved=False)
+    split = tmp_path / "split.parquet"
+    with tarfile.open(tmp_path / "tasks.tar") as archive:
+        contents = {
+            member.name.removeprefix("tasks/task_a/"): archive.extractfile(
+                member
+            ).read()
+            for member in archive
+            if member.name.startswith("tasks/task_a/")
+        }
+    expected = hashlib.sha256(
+        b"".join(
+            name.encode() + b"\0" + contents[name] + b"\0" for name in sorted(contents)
+        )
+    ).hexdigest()
+    table = pq.read_table(split)
+    pq.write_table(
+        table.append_column("task_content_sha256", [[expected, expected]]), split
+    )
+    out = tmp_path / "out"
+    first = release.build(config, out)
+    assert release.build(config, out) == first
+    pq.write_table(
+        table.append_column("task_content_sha256", [[expected, "0" * 64]]), split
+    )
+    with pytest.raises(ValueError, match="task_content_sha256.*task_b"):
+        release.build(config, out)
+
+
 def test_safeguard_blocked_reaches_the_row_only_when_true(tmp_path, monkeypatch):
     config = fixture(tmp_path, monkeypatch)
     source = config["sources"][0]
@@ -380,6 +413,7 @@ def test_packages_repo_single_split_assembly_and_exclude(tmp_path, monkeypatch):
             {
                 "task_id": ["task_a", "task_b"],
                 "solution": [actions, actions],
+                "task_content_sha256": ["0" * 64, "1" * 64],
                 "solution_format": [
                     "terminus_tmux_actions_v1",
                     "terminus_tmux_actions_v1",
@@ -428,7 +462,14 @@ def test_packages_repo_single_split_assembly_and_exclude(tmp_path, monkeypatch):
             }
         ],
     }
-    output = release.build(config, tmp_path / "out")
+    with pytest.warns(
+        UserWarning, match="1/1 packages differ from task_content_sha256"
+    ):
+        output = release.build(config, tmp_path / "out")
+    build_log = next((tmp_path / "out/work").glob("*/build.jsonl"))
+    events = [json.loads(line) for line in build_log.read_text().splitlines()]
+    drift = [e["tasks"] for e in events if e["status"] == "package_hash_mismatch"]
+    assert drift == [["task_a"]]
     rows = [
         json.loads(line) for line in (output / "mix.jsonl").read_text().splitlines()
     ]

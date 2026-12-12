@@ -4,7 +4,7 @@
     {
       "name": "calibforge-partial",
       "repo": "ArtRL/calibforge-partial",
-      "revision": "a5b6c795fd1bb48717135617f7edfe4455c33463",
+      "revision": "b06a3de529f868658db304945a7ef816e3b4d214",
       "adapter": "tmax_reaudit",
       "metadata": "data/tasks.parquet",
       "archives": [],

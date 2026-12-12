@@ -14,16 +14,63 @@ import os
 import re
 import shutil
 import tempfile
+from collections.abc import Iterable
 from pathlib import Path
 
 HF_REPO = os.environ.get("ART_RL_SEED_HF_REPO", "ArtRL/calibforge-partial")
 HF_PARQUET = "splits/reaudit.parquet"
 HF_TAR = "data/tasks-reaudit-00000.tar"
 HF_PEAKS = "splits/reaudit_full.parquet"
+TASKS_PARQUET = "data/tasks.parquet"
+TASKS_TAR = "data/tasks.tar"
 
 
 class RefuseError(RuntimeError):
     """An input or snapshot invariant failed before publication."""
+
+
+def snapshot_layout(entries) -> tuple[str, ...]:
+    """Select a complete set of inputs from one revision, never a hybrid."""
+    for layout in ((HF_PARQUET, HF_TAR, HF_PEAKS), (TASKS_PARQUET, TASKS_TAR)):
+        if all(name in entries for name in layout):
+            return layout
+    if TASKS_PARQUET in entries:
+        raise RefuseError(f"metadata-only snapshot: {TASKS_PARQUET} lacks {TASKS_TAR}")
+    raise RefuseError("no complete task archive or legacy reaudit snapshot")
+
+
+def package_sha256(files: Iterable[tuple[str, bytes]]) -> str:
+    """Hash task-relative paths and bytes, supplied in lexical path order."""
+    h = hashlib.sha256()
+    for name, data in files:
+        h.update(name.encode())
+        h.update(b"\0")
+        h.update(data)
+        h.update(b"\0")
+    return h.hexdigest()
+
+
+def training_content_sha256(path: str | Path) -> str:
+    """Compare the same tasks across repacks, independent of source and ordering."""
+    digests = {}
+    with open(path, encoding="utf-8") as stream:
+        for line in stream:
+            row = json.loads(line)
+            metadata = row["metadata"]
+            task_id = metadata["instance_id"]
+            if task_id in digests:
+                raise RefuseError(f"duplicate task ID in mix: {task_id}")
+            metadata.pop("source", None)
+            metadata.pop("corpus", None)
+            encoded = json.dumps(
+                row,
+                sort_keys=True,
+                separators=(",", ":"),
+                ensure_ascii=False,
+                allow_nan=False,
+            )
+            digests[task_id] = hashlib.sha256(encoded.encode("utf-8")).digest()
+    return hashlib.sha256(b"".join(digests[key] for key in sorted(digests))).hexdigest()
 
 
 def sha256_file(path: str | Path) -> str:
@@ -44,7 +91,7 @@ def file_record(path: str | Path) -> dict:
 
 
 def fetch_snapshot(*, revision: str, token: str | None, cache_dir: str | None) -> dict:
-    """All three downloads use the resolved commit, even if main moves mid-fetch.
+    """All downloads use the resolved commit, even if main moves mid-fetch.
 
     Hub LFS digests are read from that commit's metadata, never from source-code
     constants. Non-LFS files still get a recorded SHA256; package validation is
@@ -59,9 +106,7 @@ def fetch_snapshot(*, revision: str, token: str | None, cache_dir: str | None) -
         raise RefuseError("Hub did not resolve the dataset to a commit")
     entries = {s.rfilename: s for s in info.siblings}
     files = {}
-    for name in (HF_PARQUET, HF_TAR, HF_PEAKS):
-        if name not in entries:
-            raise RefuseError(f"{info.sha} lacks {name}")
+    for name in snapshot_layout(entries):
         path = hf_hub_download(
             HF_REPO,
             name,

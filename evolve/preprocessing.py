@@ -17,6 +17,7 @@ import re
 import shutil
 import subprocess
 import tarfile
+import warnings
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -197,6 +198,11 @@ def fetch_source(source, cache, token):
     entries = {item.rfilename: item for item in info.siblings}
     files = {}
     filenames = [source["metadata"], *source["archives"]]
+    missing = set(filenames) - entries.keys()
+    if missing:
+        raise ValueError(
+            f"{source['repo']}@{info.sha} lacks required files: {sorted(missing)}"
+        )
     cache_manifest = "metadata/cache_manifest.jsonl"
     if cache_manifest in entries:
         filenames.append(cache_manifest)
@@ -345,13 +351,42 @@ def materialize_solution(task, record):
     return True
 
 
+def check_package_hashes(tasks, metadata, id_key, source, log):
+    """Check the original files before adding solutions or patching Dockerfiles."""
+    snapshot = pack._tmax_modules("reaudit_snapshot")
+    mismatches = []
+    for record in metadata:
+        tid = record[id_key]
+        task = tasks / tid
+        paths = sorted(
+            path.relative_to(task).as_posix()
+            for path in task.rglob("*")
+            if path.is_file()
+        )
+        actual = snapshot.package_sha256((p, (task / p).read_bytes()) for p in paths)
+        if actual != record["task_content_sha256"]:
+            mismatches.append(tid)
+    if not mismatches:
+        return
+    message = (
+        f"{source['name']}: {len(mismatches)}/{len(metadata)} packages differ from "
+        f"task_content_sha256 (first: {mismatches[0]})"
+    )
+    if "packages_repo" not in source:
+        raise ValueError(message)
+    # External packages may intentionally come from a different release.
+    log(source=source["name"], status="package_hash_mismatch", tasks=mismatches)
+    warnings.warn(message, stacklevel=2)
+
+
 def prepare_source(source, files, stage, checkpoints, log):
     import pyarrow.parquet as pq
 
     home = stage / "sources" / source["name"]
     home.mkdir(parents=True, exist_ok=True)
-    metadata = pq.read_table(files[source["metadata"]]["path"]).to_pylist()
-    id_key = "task_id" if metadata and "task_id" in metadata[0] else "instance_id"
+    table = pq.read_table(files[source["metadata"]]["path"])
+    metadata = table.to_pylist()
+    id_key = "task_id" if "task_id" in table.column_names else "instance_id"
     ids = [record[id_key] for record in metadata]
     if len(ids) != len(set(ids)) or any(
         not isinstance(tid, str) or Path(tid).name != tid for tid in ids
@@ -363,6 +398,14 @@ def prepare_source(source, files, stage, checkpoints, log):
             f"{source['name']}: excluded IDs not in the source: "
             f"{sorted(excluded - set(ids))[:5]}"
         )
+    check_hashes = (
+        source["adapter"] == "tmax_reaudit"
+        and "task_content_sha256" in table.column_names
+    )
+    if check_hashes and (home / "tasks").exists():
+        # A resumed stage may contain generated solutions. Keep row checkpoints
+        # separate and verify a fresh copy of the source files on every build.
+        shutil.rmtree(home / "tasks")
     if "__packages__" in files:
         pkg = files["__packages__"]
         pkg_root = Path(pkg["root"])
@@ -412,6 +455,8 @@ def prepare_source(source, files, stage, checkpoints, log):
                     source=source["name"], task=tid, status="skipped", reason="excluded"
                 )
             metadata = [record for record in metadata if record[id_key] not in excluded]
+    if check_hashes:
+        check_package_hashes(home / "tasks", metadata, id_key, source, log)
     if source["adapter"] == "tmax_reaudit":
         solved = []
         for record in metadata:

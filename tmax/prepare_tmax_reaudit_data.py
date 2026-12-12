@@ -4,10 +4,11 @@
 # This source code is licensed under the BSD-style license found in the
 # LICENSE file in the root directory of this source tree.
 
-"""Build a training JSONL from the configured seed-task HF repository (``reaudit`` split).
+"""Build a training JSONL from a packaged seed-task HF snapshot.
 
-Each preparation resolves ``--revision`` (default: main) to a commit once. All
-three files come from that commit; a moving branch cannot mix releases::
+Each preparation resolves ``--revision`` (default: main) to a commit once.
+The single-split layout uses ``data/tasks.parquet`` and ``data/tasks.tar``.
+The legacy reaudit layout reads three files from a single commit::
 
     splits/reaudit.parquet           task membership, hooks and protected lists
     splits/reaudit_full.parquet      measured peaks for build_mix_v2
@@ -57,7 +58,7 @@ Run (the token is read from a FILE at use and never printed; a public revision n
         [--token-file /path/to/hf.txt] [--limit N] [--seed 42] [--max-oracle-commands 64]
 
 ``<out stem>.manifest.json`` records the resolved commit and input/output hashes.
-``--source-dir ROOT`` additionally preserves the verified packages and all three
+``--source-dir ROOT`` additionally preserves the verified packages and all
 inputs under ``ROOT/<commit>/data/sources/{tmax-clean,tmax-extract}``, for breeding.
 Existing snapshots are never overwritten. Existing experiments keep their source links.
 
@@ -77,9 +78,7 @@ import sys
 import tarfile
 import tempfile
 
-from tmax.integrity_baseline import (
-    tmax_protected_fields,
-)
+from tmax.integrity_baseline import tmax_protected_fields
 from tmax.prepare_rts_data import (
     _build_context,
     _entrypoint_command,
@@ -107,8 +106,12 @@ from tmax.reaudit_snapshot import (
     HF_PEAKS,
     HF_REPO as HF_REPO,
     HF_TAR,
+    package_sha256,
     publish_sources,
     RefuseError,
+    snapshot_layout,
+    TASKS_PARQUET,
+    TASKS_TAR,
     validate_peaks,
 )
 from tmax.resource_sizing import load_allocations
@@ -161,7 +164,9 @@ def fetch(
     snapshot = fetch_snapshot(
         revision=revision, token=_read_token(token_file), cache_dir=cache_dir
     )
-    return snapshot["files"][HF_PARQUET]["path"], snapshot["files"][HF_TAR]["path"]
+    files = snapshot["files"]
+    parquet, shard, *_ = snapshot_layout(files)
+    return files[parquet]["path"], files[shard]["path"]
 
 
 def assert_sha256(path: str, expected: str, what: str) -> None:
@@ -209,8 +214,11 @@ def load_split(parquet_path: str) -> list[dict]:
         raise RefuseError("split must contain non-empty task IDs")
     if len(set(ids)) != len(ids):
         raise RefuseError("split has duplicate task_id values")
-    if any(r["shard"] != HF_TAR for r in rows):
-        raise RefuseError(f"split must reference the supported shard {HF_TAR}")
+    shards = {r["shard"] for r in rows}
+    if shards != {HF_TAR} and shards != {TASKS_TAR}:
+        raise RefuseError(
+            f"split must reference exactly one shard: {HF_TAR} or {TASKS_TAR}"
+        )
     return rows
 
 
@@ -302,13 +310,15 @@ def _package_sha256(
 ) -> str:
     """The split builder's task_content_sha256: sorted file members, relpath + NUL + content + NUL,
     relpath relative to the PACKAGE prefix ('instruction.md'), never the tar root."""
-    h = hashlib.sha256()
-    for m in sorted(members, key=lambda member: member.name):
-        rel = m.name[len(prefix) + 1 :]
-        f = tar.extractfile(m)
-        assert f is not None
-        h.update(rel.encode() + b"\0" + f.read() + b"\0")
-    return h.hexdigest()
+
+    def files():
+        for m in sorted(members, key=lambda member: member.name):
+            f = tar.extractfile(m)
+            assert f is not None
+            with f:
+                yield m.name[len(prefix) + 1 :], f.read()
+
+    return package_sha256(files())
 
 
 def _preexisting(tasks_root: str, limit: int = 5) -> list[str]:
@@ -582,9 +592,14 @@ def prepare(
     inject_agent_runtime: bool = True,
     smoke_size: int = 0,
     peaks_path: str | None = None,
+    expected_shard: str | None = None,
 ) -> dict:
     """The whole pipeline on local files; returns the counts the CLI prints. Raises RefuseError."""
     rows = load_split(parquet_path)
+    if expected_shard is not None and rows[0]["shard"] != expected_shard:
+        raise RefuseError(
+            f"split shard does not match snapshot archive {expected_shard}"
+        )
     if expect_rows is not None and limit is None and len(rows) != expect_rows:
         raise RefuseError(f"split has {len(rows)} rows, expected {expect_rows}")
     hooked = assert_hook_pairing(rows)
@@ -658,13 +673,11 @@ def main() -> None:
         "a public revision needs none",
     )
     ap.add_argument("--cache-dir", default=None, help="huggingface_hub cache dir")
-    ap.add_argument(
-        "--parquet", default=None, help="local splits/reaudit.parquet (skips the fetch)"
-    )
+    ap.add_argument("--parquet", help="local task metadata Parquet (skips the fetch)")
     ap.add_argument(
         "--tar",
         default=None,
-        help="local data/tasks-reaudit-00000.tar (skips the fetch)",
+        help="local task archive (skips the fetch)",
     )
     ap.add_argument(
         "--peaks", default=None, help="local reaudit_full.parquet, with --parquet/--tar"
@@ -726,10 +739,15 @@ def main() -> None:
                 token=_read_token(args.token_file),
                 cache_dir=args.cache_dir,
             )
+            files = snapshot["files"]
+            parquet, shard, *_ = snapshot_layout(files)
         else:
+            # Local file names can be arbitrary. Record the split's logical paths.
+            shard = load_split(args.parquet)[0]["shard"]
+            parquet = TASKS_PARQUET if shard == TASKS_TAR else HF_PARQUET
             files = {
-                HF_PARQUET: file_record(args.parquet),
-                HF_TAR: file_record(args.tar),
+                parquet: file_record(args.parquet),
+                shard: file_record(args.tar),
             }
             if args.peaks is not None:
                 files[HF_PEAKS] = file_record(args.peaks)
@@ -739,8 +757,7 @@ def main() -> None:
                 "revision": None,
                 "files": files,
             }
-        files = snapshot["files"]
-        parquet_path, tar_path = files[HF_PARQUET]["path"], files[HF_TAR]["path"]
+        parquet_path, tar_path = files[parquet]["path"], files[shard]["path"]
         if HF_PEAKS in files:
             validate_peaks(
                 files[HF_PEAKS]["path"],
@@ -765,6 +782,7 @@ def main() -> None:
             inject_agent_runtime=args.inject_agent_runtime,
             smoke_size=args.smoke_size,
             peaks_path=files[HF_PEAKS]["path"] if HF_PEAKS in files else None,
+            expected_shard=shard,
         )
         sources = (
             publish_sources(snapshot, os.path.join(work, MEMBER_ROOT), args.source_dir)

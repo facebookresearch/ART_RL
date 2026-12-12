@@ -40,10 +40,29 @@ To add another source, append an entry to the configuration:
 }
 ```
 
-`seeds.json` builds the single-split seed set from metadata hosted at
-`ArtRL/calibforge-partial` (`data/tasks.parquet`, 1,235 screened CalibForge seeds)
-paired with upstream Harbor task packages from `AweAI-Team/CalibForge` (via
-`packages_repo` / `packages_revision`). Upstream packages ship no `solution/`;
+### Which task files does the build use?
+
+The pinned [CalibForge subset](https://huggingface.co/datasets/ArtRL/calibforge-partial)
+contains 1,235 rows from the 1,247 training seeds. It provides metadata only.
+`seeds.json` currently pairs those rows with external Harbor packages from
+`AweAI-Team/CalibForge`. These packages differ from the training environments
+in their verifier dependencies, Dockerfiles, and test harnesses. This path
+downloads many individual files and can hit Hub rate limits.
+
+For `tmax_reaudit` rows with `task_content_sha256`, preprocessing checks the
+original files before materializing solutions or modifying Dockerfiles. An
+archive mismatch stops the build. When a config explicitly selects an external
+`packages_repo`, differences produce a warning and a `package_hash_mismatch`
+entry in the build log with the affected IDs. A successful build with that
+warning uses different task files from those recorded in the metadata.
+
+The standalone reaudit reader accepts a paired `data/tasks.parquet` and
+`data/tasks.tar` snapshot or a complete legacy three-file snapshot. Each
+snapshot must resolve to one commit and each split must name one matching shard.
+
+### Reference solutions and filtering
+
+Upstream packages ship no `solution/`;
 the reference solution is stored in each row's `solution` column as a recorded
 action list. During preparation, the `tmax_reaudit` adapter writes that column
 to `solution/gpt6_actions.json` because evolution reads the reference solution
