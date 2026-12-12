@@ -14,7 +14,6 @@ Central index of guides, contracts, dataset pipelines, and runbooks across the `
 | [`tmax/EVOLVE_QUICKSTART.md`](../tmax/EVOLVE_QUICKSTART.md) | End-to-end walkthrough of training alongside the asynchronous evolve loop over one `$TRL_BASE` root |
 | [`tmax/runbook/REPRO_9B.md`](../tmax/runbook/REPRO_9B.md) | Reproducing the 9B ART-RL paper run (`repro_9b.sh`) and multi-node Slurm/Monarch TCP launch (`launch_slurm.sh`) |
 | [`tmax/runbook/REPRO_MOE.md`](../tmax/runbook/REPRO_MOE.md) | Paper recipes and reference TB-2.1 curves for Qwen3.5-35B-A3B and Qwen3.5-122B-A10B ART-RL runs |
-| [`tmax/README_TERMINALWORLD.md`](../tmax/README_TERMINALWORLD.md) | Standalone open-source entry point (`art-rl train` / `backbone.torchtitan.rl.train`) with nothing pre-provisioned |
 | [`tmax/GOAL.md`](../tmax/GOAL.md) | Experimental-integrity rules and evaluation standard behind the ART-RL results |
 
 ---
@@ -38,8 +37,8 @@ Central index of guides, contracts, dataset pipelines, and runbooks across the `
 | [`evolve/README.md`](../evolve/README.md) | Online task-rewriting loop (`evolve/run_loop.py`), verification/audit checks, and task-package utilities |
 | [`tmax/TASK_EVOLUTION.md`](../tmax/TASK_EVOLUTION.md) | Trainer-side zero-variance signal emission (`0/k` and `k/k`) and how it integrates with rollout batches |
 | [`tmax/EVOLVE_LOOP.md`](../tmax/EVOLVE_LOOP.md) | Full lifecycle of one task through rewriting, decoupled verification, probing, simplification, and mix publication |
-| [`tmax/README_SEED_DATA.md`](../tmax/README_SEED_DATA.md) | Harbor seed task-tree layout, quality filters, and `prepare_rts_data.py` |
-| [`evolve/DATA_RELEASES.md`](../evolve/DATA_RELEASES.md) | Building, verifying, and fetching hash-pinned data releases (`evolve/data_release.py`) |
+| [`tmax/README_SEED.md`](../tmax/README_SEED.md) | Harbor seed task-tree layout, quality filters, and `prepare_rts_data.py` |
+| [`evolve/PREPROCESSING.md`](../evolve/PREPROCESSING.md) | Building, verifying, and fetching hash-pinned task packages (`evolve/preprocessing.py`) |
 | [`tmax/SANDBOX_SIZING.md`](../tmax/SANDBOX_SIZING.md) | Deriving per-task Daytona CPU, memory, and disk allocations from measured resource peaks |
 | [`evolve/RUNBOOK.md`](../evolve/RUNBOOK.md) | Operating the continuous online evolution systemd service and monitoring its outputs |
 | [`evolve/CLAUDE.md`](../evolve/CLAUDE.md) | Engineering design principles and decision boundaries for `evolve/` |

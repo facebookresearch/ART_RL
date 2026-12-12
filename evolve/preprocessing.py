@@ -5,7 +5,7 @@
 # This source code is licensed under the BSD-style license found in the
 # LICENSE file in the root directory of this source tree.
 
-"""Build, publish and retrieve a data release from fixed upstream commits."""
+"""Preprocess, package, and verify task mixes from pinned upstream commits."""
 
 from __future__ import annotations
 
@@ -17,11 +17,12 @@ import re
 import shutil
 import subprocess
 import tarfile
+import warnings
 from datetime import datetime, timezone
 from pathlib import Path
 
 import pack_to_dataset as pack
-from recorded_solution import ACTION_PATH, SHELL_PATH, parse_actions
+from recorded_solution import ACTION_PATH, parse_actions, SHELL_PATH
 
 
 def encoded(value):
@@ -73,6 +74,43 @@ def extract(archive, target):
                 dest.chmod(member.mode & 0o777)
 
 
+def copy_package_tree(src, dst, *, allow_hf_blobs_roots=()):
+    src_path = Path(src)
+    if not src_path.is_dir():
+        raise ValueError(f"missing upstream task package directory: {src}")
+    blobs_roots = tuple(Path(root).resolve() for root in allow_hf_blobs_roots)
+    dst.mkdir(parents=True, exist_ok=True)
+    for root, dirs, filenames in os.walk(src_path, followlinks=False):
+        root_path = Path(root)
+        rel_root = root_path.relative_to(src_path)
+        for dname in dirs:
+            dpath = root_path / dname
+            if dpath.is_symlink():
+                raise ValueError(f"unsafe symlink in task package: {rel_root / dname}")
+            (dst / rel_root / dname).mkdir(parents=True, exist_ok=True)
+        for fname in filenames:
+            fpath = root_path / fname
+            if fpath.is_symlink():
+                if not blobs_roots:
+                    raise ValueError(
+                        f"unsafe symlink in task package: {rel_root / fname}"
+                    )
+                resolved = fpath.resolve(strict=True)
+                if not resolved.is_file() or not any(
+                    resolved.is_relative_to(broot) for broot in blobs_roots
+                ):
+                    raise ValueError(
+                        f"unsafe symlink in task package: {rel_root / fname}"
+                    )
+                copy_src = resolved
+            else:
+                copy_src = fpath
+            target = dst / rel_root / fname
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(copy_src, target)
+            target.chmod(copy_src.stat().st_mode & 0o777)
+
+
 def check_config(config):
     if set(config) != {"sources", "seed"} or not isinstance(config["seed"], int):
         raise ValueError("configuration requires sources and integer seed")
@@ -87,7 +125,13 @@ def check_config(config):
             "archives",
             "count",
         }
-        optional = {"skip_unsolved", "skip_unpackable", "exclude"}
+        optional = {
+            "skip_unsolved",
+            "skip_unpackable",
+            "exclude",
+            "packages_repo",
+            "packages_revision",
+        }
         if not required <= set(source) <= required | optional:
             raise ValueError(
                 f"source keys must be {sorted(required)}, optionally {sorted(optional)}"
@@ -107,6 +151,30 @@ def check_config(config):
             raise ValueError(
                 "upstream revision must be a full commit SHA, not a branch"
             )
+        has_pkg_repo = "packages_repo" in source
+        has_pkg_rev = "packages_revision" in source
+        if has_pkg_repo != has_pkg_rev:
+            raise ValueError(
+                "packages_repo and packages_revision must be provided together"
+            )
+        if has_pkg_repo:
+            if (
+                not isinstance(source["packages_repo"], str)
+                or "/" not in source["packages_repo"]
+            ):
+                raise ValueError("packages_repo must be an <org>/<dataset> identifier")
+            if not re.fullmatch(r"[0-9a-f]{40}", source["packages_revision"]):
+                raise ValueError(
+                    "packages_revision must be a full commit SHA, not a branch"
+                )
+            if source["archives"]:
+                raise ValueError(
+                    "archives must be empty when packages_repo is configured"
+                )
+        elif not isinstance(source["archives"], list) or not source["archives"]:
+            raise ValueError(
+                "archives must be non-empty unless packages_repo is configured"
+            )
         if source["adapter"] not in {"swe_peaks", "tmax_reaudit"}:
             raise ValueError("supported adapters: swe_peaks, tmax_reaudit")
         count = source["count"]
@@ -120,7 +188,7 @@ def check_config(config):
 
 
 def fetch_source(source, cache, token):
-    from huggingface_hub import hf_hub_download, HfApi
+    from huggingface_hub import hf_hub_download, HfApi, snapshot_download
 
     info = HfApi(token=token).dataset_info(
         source["repo"], revision=source["revision"], files_metadata=True
@@ -130,6 +198,11 @@ def fetch_source(source, cache, token):
     entries = {item.rfilename: item for item in info.siblings}
     files = {}
     filenames = [source["metadata"], *source["archives"]]
+    missing = set(filenames) - entries.keys()
+    if missing:
+        raise ValueError(
+            f"{source['repo']}@{info.sha} lacks required files: {sorted(missing)}"
+        )
     cache_manifest = "metadata/cache_manifest.jsonl"
     if cache_manifest in entries:
         filenames.append(cache_manifest)
@@ -164,6 +237,62 @@ def fetch_source(source, cache, token):
                 ):
                     raise ValueError("invalid offline cache manifest entry")
                 filenames.append(item["file"])
+    if "packages_repo" in source:
+        import pyarrow.parquet as pq
+
+        pkg_repo = source["packages_repo"]
+        pkg_rev = source["packages_revision"]
+        pkg_info = HfApi(token=token).dataset_info(pkg_repo, revision=pkg_rev)
+        if pkg_info.sha != pkg_rev:
+            raise ValueError("packages_repo did not resolve to the requested commit")
+        meta_jsonl = Path(
+            hf_hub_download(
+                pkg_repo,
+                "metadata.jsonl",
+                repo_type="dataset",
+                revision=pkg_info.sha,
+                cache_dir=cache,
+                token=token,
+            )
+        )
+        path_by_id = {}
+        for line in meta_jsonl.read_text().splitlines():
+            if not line.strip():
+                continue
+            entry = json.loads(line)
+            tid = entry.get("task_id")
+            tpath = entry.get("task_path")
+            if isinstance(tid, str) and isinstance(tpath, str):
+                path_by_id[tid] = tpath
+        md_rows = pq.read_table(files[source["metadata"]]["path"]).to_pylist()
+        id_key = "task_id" if md_rows and "task_id" in md_rows[0] else "instance_id"
+        excluded = set(source.get("exclude", []))
+        wanted = [r[id_key] for r in md_rows if r[id_key] not in excluded]
+        task_paths = {}
+        for tid in wanted:
+            tpath = path_by_id.get(tid)
+            if not tpath:
+                raise ValueError(f"{pkg_repo}@{pkg_rev}: missing task_path for {tid}")
+            rel = Path(tpath)
+            if rel.is_absolute() or ".." in rel.parts:
+                raise ValueError(f"unsafe task_path in {pkg_repo}: {tpath}")
+            task_paths[tid] = tpath
+        allow_patterns = [f"{p}/**" for p in sorted(set(task_paths.values()))]
+        snap_root = Path(
+            snapshot_download(
+                pkg_repo,
+                repo_type="dataset",
+                revision=pkg_info.sha,
+                allow_patterns=allow_patterns,
+                cache_dir=cache,
+                token=token,
+            )
+        )
+        files["__packages__"] = {
+            "root": snap_root,
+            "task_paths": task_paths,
+            "metadata_jsonl_sha256": digest(meta_jsonl),
+        }
     return files
 
 
@@ -222,34 +351,112 @@ def materialize_solution(task, record):
     return True
 
 
+def check_package_hashes(tasks, metadata, id_key, source, log):
+    """Check the original files before adding solutions or patching Dockerfiles."""
+    snapshot = pack._tmax_modules("reaudit_snapshot")
+    mismatches = []
+    for record in metadata:
+        tid = record[id_key]
+        task = tasks / tid
+        paths = sorted(
+            path.relative_to(task).as_posix()
+            for path in task.rglob("*")
+            if path.is_file()
+        )
+        actual = snapshot.package_sha256((p, (task / p).read_bytes()) for p in paths)
+        if actual != record["task_content_sha256"]:
+            mismatches.append(tid)
+    if not mismatches:
+        return
+    message = (
+        f"{source['name']}: {len(mismatches)}/{len(metadata)} packages differ from "
+        f"task_content_sha256 (first: {mismatches[0]})"
+    )
+    if "packages_repo" not in source:
+        raise ValueError(message)
+    # External packages may intentionally come from a different release.
+    log(source=source["name"], status="package_hash_mismatch", tasks=mismatches)
+    warnings.warn(message, stacklevel=2)
+
+
 def prepare_source(source, files, stage, checkpoints, log):
     import pyarrow.parquet as pq
 
     home = stage / "sources" / source["name"]
     home.mkdir(parents=True, exist_ok=True)
-    for filename in source["archives"]:
-        extract(files[filename]["path"], home)
-    metadata = pq.read_table(files[source["metadata"]]["path"]).to_pylist()
-    id_key = "task_id" if metadata and "task_id" in metadata[0] else "instance_id"
+    table = pq.read_table(files[source["metadata"]]["path"])
+    metadata = table.to_pylist()
+    id_key = "task_id" if "task_id" in table.column_names else "instance_id"
     ids = [record[id_key] for record in metadata]
     if len(ids) != len(set(ids)) or any(
         not isinstance(tid, str) or Path(tid).name != tid for tid in ids
     ):
         raise ValueError("task IDs must be unique path components")
-    actual_ids = {p.name for p in (home / "tasks").iterdir() if p.is_dir()}
-    if actual_ids != set(ids):
-        raise ValueError(f"{source['name']}: package and metadata membership differ")
     excluded = set(source.get("exclude", []))
     if excluded - set(ids):
         raise ValueError(
             f"{source['name']}: excluded IDs not in the source: "
             f"{sorted(excluded - set(ids))[:5]}"
         )
-    if excluded:
+    check_hashes = (
+        source["adapter"] == "tmax_reaudit"
+        and "task_content_sha256" in table.column_names
+    )
+    if check_hashes and (home / "tasks").exists():
+        # A resumed stage may contain generated solutions. Keep row checkpoints
+        # separate and verify a fresh copy of the source files on every build.
+        shutil.rmtree(home / "tasks")
+    if "__packages__" in files:
+        pkg = files["__packages__"]
+        pkg_root = Path(pkg["root"])
+        blobs_roots = tuple(
+            cand
+            for cand in (
+                pkg_root.parent.parent / "blobs",
+                pkg_root.parent.parent.parent / "blobs",
+            )
+            if cand.is_dir()
+        )
+        task_paths = pkg["task_paths"]
+        (home / "tasks").mkdir(parents=True, exist_ok=True)
         for tid in sorted(excluded):
-            shutil.rmtree(home / "tasks" / tid)
             log(source=source["name"], task=tid, status="skipped", reason="excluded")
         metadata = [record for record in metadata if record[id_key] not in excluded]
+        for record in metadata:
+            tid = record[id_key]
+            tpath = task_paths.get(tid)
+            if not tpath:
+                raise ValueError(
+                    f"{source['name']}: missing upstream package for {tid}"
+                )
+            copy_package_tree(
+                pkg_root / tpath,
+                home / "tasks" / tid,
+                allow_hf_blobs_roots=blobs_roots,
+            )
+        actual_ids = {p.name for p in (home / "tasks").iterdir() if p.is_dir()}
+        expected_ids = {record[id_key] for record in metadata}
+        if actual_ids != expected_ids:
+            raise ValueError(
+                f"{source['name']}: package and metadata membership differ"
+            )
+    else:
+        for filename in source["archives"]:
+            extract(files[filename]["path"], home)
+        actual_ids = {p.name for p in (home / "tasks").iterdir() if p.is_dir()}
+        if actual_ids != set(ids):
+            raise ValueError(
+                f"{source['name']}: package and metadata membership differ"
+            )
+        if excluded:
+            for tid in sorted(excluded):
+                shutil.rmtree(home / "tasks" / tid)
+                log(
+                    source=source["name"], task=tid, status="skipped", reason="excluded"
+                )
+            metadata = [record for record in metadata if record[id_key] not in excluded]
+    if check_hashes:
+        check_package_hashes(home / "tasks", metadata, id_key, source, log)
     if source["adapter"] == "tmax_reaudit":
         solved = []
         for record in metadata:
@@ -337,6 +544,9 @@ def prepare_source(source, files, stage, checkpoints, log):
                 "revision": source["revision"],
                 "adapter": source["adapter"],
             }
+            if "packages_repo" in source:
+                md["source"]["packages_repo"] = source["packages_repo"]
+                md["source"]["packages_revision"] = source["packages_revision"]
             md["resource_inputs"] = {
                 key: record.get(key)
                 for key in (
@@ -375,7 +585,9 @@ def prepare_source(source, files, stage, checkpoints, log):
         for row in ranked[count:]:
             tid = row["metadata"]["instance_id"]
             shutil.rmtree(home / tid)
-            log(source=source["name"], task=tid, status="skipped", reason="not_selected")
+            log(
+                source=source["name"], task=tid, status="skipped", reason="not_selected"
+            )
     return rows
 
 
@@ -415,9 +627,7 @@ def build(config, out, cache=None, token=None):
     identity = {
         "config": config,
         "code_commit": code,
-        "uv_lock_sha256": digest(
-            checkout / "tmax/runbook/uv.lock"
-        ),
+        "uv_lock_sha256": digest(checkout / "tmax/runbook/uv.lock"),
     }
     key = hashlib.sha256(encoded(identity)).hexdigest()
     work = out / "work" / key
@@ -436,12 +646,19 @@ def build(config, out, cache=None, token=None):
         for source in config["sources"]:
             log(source=source["name"], status="fetch")
             files = fetch_source(source, cache, token)
-            provenance.append(
-                {
-                    **source,
-                    "files": {name: record["sha256"] for name, record in files.items()},
-                }
-            )
+            file_digests = {
+                name: record["sha256"]
+                for name, record in files.items()
+                if name != "__packages__"
+            }
+            if (
+                "__packages__" in files
+                and "metadata_jsonl_sha256" in files["__packages__"]
+            ):
+                file_digests["packages:metadata.jsonl"] = files["__packages__"][
+                    "metadata_jsonl_sha256"
+                ]
+            provenance.append({**source, "files": file_digests})
             rows.extend(
                 prepare_source(
                     {**source, "selection_seed": config["seed"]},

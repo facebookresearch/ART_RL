@@ -1,0 +1,14 @@
+{
+  "seed": 20260928,
+  "sources": [
+    {
+      "name": "calibforge-partial",
+      "repo": "ArtRL/calibforge-partial",
+      "revision": "b06a3de529f868658db304945a7ef816e3b4d214",
+      "adapter": "tmax_reaudit",
+      "metadata": "data/tasks.parquet",
+      "archives": ["data/tasks.tar"],
+      "count": null
+    }
+  ]
+}

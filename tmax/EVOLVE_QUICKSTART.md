@@ -13,14 +13,14 @@ What happens to one task between signal and fold is in
 
 ## 1. Data: building a prepared release
 
-Seed a new root from a prepared release built with `evolve/data_release.py`. It
+Seed a new root from a prepared task set built with `evolve/preprocessing.py`. It
 carries the mix rows and the source package of every task, and the loop needs
 both: a task's first rewrite starts from `data/sources/<corpus>/tasks/<task>/`,
 and a mix copied in without its sources stops every rewrite at `NoSeed`.
 
 ```bash
-python evolve/data_release.py build \
-    --config evolve/data_cf1247.json \
+python evolve/preprocessing.py build \
+    --config evolve/seeds.json \
     --out ./data/prepared
 # Prints ./data/prepared/releases/<release-sha256>
 python tmax/new_root.py \
@@ -28,8 +28,9 @@ python tmax/new_root.py \
     --bin <dir holding codex and jq> --purpose "<one line>"
 ```
 
-`evolve/data_cf1247.json` builds the consolidated 1,247-task seed release from
-`StarTrail-org/data-rl` (also used by `repro_9b.sh`). To train on a custom seed
+`evolve/seeds.json` requires metadata and packages from a single revision of
+`ArtRL/calibforge-partial`. The currently pinned revision lacks the archive,
+so the default build stops at the input check. To train on a custom seed
 mix or subset, filter `mix.jsonl` and link every source; the loop looks a task
 up in whichever source holds it:
 
@@ -41,7 +42,7 @@ python tmax/new_root.py \
 
 Keep the prepared release directory where it is: the root links its source
 directories rather than copying them. See "Short path" in
-[`README_SEED_DATA.md`](README_SEED_DATA.md) section 4 for fetching a pre-built
+[`README_SEED.md`](README_SEED.md) section 4 for fetching a pre-built
 release directly.
 
 TMax and CalibForge packages carry `solution/gpt6_actions.json` instead of

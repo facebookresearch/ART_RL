@@ -65,5 +65,5 @@ reference solutions and test scripts:
 ### 4. Dataset & Artifact Provenance
 
 Pin upstream seed datasets to full 40-character Hugging Face commit SHAs and
-verify release manifests and SHA256 digests with `evolve/data_release.py`
+verify manifests and SHA256 digests with `evolve/preprocessing.py`
 before starting training runs.

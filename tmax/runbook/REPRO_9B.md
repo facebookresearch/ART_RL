@@ -1,12 +1,22 @@
 # Reproducing the Qwen3.5-9B ART-RL run
 
-The 9B paper run trained `Qwen/Qwen3.5-9B` for 300+ steps with Terminus-2 on the
-1,247-task seed mix while the asynchronous evolve loop rewrote saturated tasks
+The 9B paper run trained `Qwen/Qwen3.5-9B` for 300+ steps with Terminus-2 on
+1,247 seeds while the asynchronous evolve loop rewrote saturated tasks
 with Claude Code (`opus_short` rewriter with two-level teacher memory, TMEM, and
 blind verifier). The exact recipe is
 [`recipes/qwen35_9b.env`](recipes/qwen35_9b.env), and [`repro_9b.sh`](repro_9b.sh)
 prepares the data, experiment root, and run config before starting through
 [`start.sh`](start.sh).
+
+The default configuration requires both inputs from the same ArtRL snapshot.
+The pinned revision currently lacks the task archive, so the default build
+stops before training. The paper's full-mix digest applies to the original 1,247 rows.
+For a 1,235-row mix, the runbook checks the [reference content digest](https://huggingface.co/datasets/ArtRL/calibforge-partial/blob/b06a3de529f868658db304945a7ef816e3b4d214/README.md)
+of the paper rows selected by the public task IDs. The comparison excludes row order and the
+two provenance fields `metadata.source` and `metadata.corpus`. It includes the
+prompts, build contexts, grading inputs, and resource allocations. The
+[package check](../../evolve/PREPROCESSING.md#which-task-files-does-the-build-use)
+covers files outside the training rows as well.
 
 ## Prerequisites & API Keys
 
@@ -42,7 +52,7 @@ bash tmax/runbook/repro_9b.sh --root /abs/exp/qwen35-9b --venv /abs/venv \
 ```
 
 `--dry-run` validates every input and prints each step without modifying disk.
-Dropping `--dry-run` prepares the 1,247-task seed mix automatically,
+Dropping `--dry-run` prepares the screened seed mix automatically,
 builds the 89-task Terminal-Bench 2.1 eval JSONL (`python -m tmax.prepare_tb2_1_data`),
 links `codex`, `jq`, and a restricted `claude` wrapper into `<root>-inputs/bin`,
 initializes the experiment root (`tmax/new_root.py`), writes

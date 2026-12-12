@@ -146,7 +146,7 @@ def main() -> None:
     ap.add_argument(
         "--data-release",
         type=Path,
-        help="verified data_release.py output; supplies mix and sources",
+        help="verified preprocessing.py output; supplies mix and sources",
     )
     ap.add_argument(
         "--fork-from",
@@ -171,9 +171,9 @@ def main() -> None:
                 "--data-release cannot be combined with --mix, --sources or --fork-from"
             )
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "evolve"))
-        import data_release
+        import preprocessing
 
-        data_release.verify(a.data_release)
+        preprocessing.verify(a.data_release)
         a.mix = a.data_release / "mix.jsonl"
         a.sources = sorted((a.data_release / "sources").iterdir())
     root = create(

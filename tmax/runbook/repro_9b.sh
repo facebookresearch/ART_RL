@@ -5,7 +5,7 @@
 # This source code is licensed under the BSD-style license found in the
 # LICENSE file in the root directory of this source tree.
 
-# Reproduce the 9B ART-RL run paper Qwen3.5-9B on one GPU host: prepare the 1,247-task
+# Reproduce the 9B ART-RL run paper Qwen3.5-9B on one GPU host: prepare the 1,235-task
 # seed set and the TB2.1 eval set, create an experiment root, write a profile and a run
 # config over recipes/qwen35_9b.env, and start training + the evolve loop (start.sh).
 #
@@ -30,10 +30,12 @@ set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 CHECKOUT=$(cd "$HERE/../.." && pwd)
 RECIPE=$HERE/recipes/qwen35_9b.env
-RELEASE_CONFIG=$CHECKOUT/evolve/data_cf1247.json
+RELEASE_CONFIG=$CHECKOUT/evolve/seeds.json
 # sha256 of the files the 9B paper run read: the release's mix.jsonl (release 81c884bd, built by
 # an older checkout) and its TB2.1 eval JSONL (TB2.1 with environment patches, 2026-10-26).
 PAPER_9B_MIX_SHA=5b5d3e59bd001b0085c42cd015626a4ecc542042cd45562e09e92b0c798cae45
+# training_content_sha256 of the paper rows selected by the 1,235 public IDs.
+SCREENED_CONTENT_SHA=c62d9592fdbaa3103e3ba6a7d240491965c5f4dfdb79a39abbf67acdc5e420c3
 PAPER_9B_TB21_SHA=40c72c14efc9043326de3ab26c23723fe44463e9378ccfd7fb8b3fcde0a693f1
 
 usage() {
@@ -48,7 +50,7 @@ Options:
   --work DIR          where the release, TB2.1 JSONL, bin/ and run config go
                       (default: <root>-inputs)
   --seed-release DIR  an already built seed release (mix.jsonl + sources/)
-  --seed-config FILE  seed data config JSON (default: evolve/data_cf1247.json)
+  --seed-config FILE  seed task config JSON (default: evolve/seeds.json)
   --tb21 FILE         an already prepared TB2.1 eval JSONL
   --gpus LIST         GPUs for the run, e.g. 0,1,2,3,4,5,6,7 (default: all visible)
   --trainer-gpus N    trainer FSDP width (default 4 with 8+ GPUs, else 2); one GPU
@@ -119,11 +121,11 @@ ok "work dir $WORK"
 if [ -z "$SEED_RELEASE" ]; then
     check "seed config $RELEASE_CONFIG" "seed config $RELEASE_CONFIG" test -s "$RELEASE_CONFIG"
     if [ -s "$RELEASE_CONFIG" ] && grep -q 'SET_40_CHAR_COMMIT_SHA' "$RELEASE_CONFIG"; then
-        problem "$RELEASE_CONFIG revision is not pinned yet (set the 40-char commit SHA for StarTrail-org/data-rl, or pass --seed-release DIR / --seed-config FILE)"
+        problem "$RELEASE_CONFIG revision is not pinned yet (set the 40-char commit SHA for ArtRL/calibforge-partial, or pass --seed-release DIR / --seed-config FILE)"
     fi
 fi
 if [ -z "$SEED_RELEASE" ] && [ -n "$(git -C "$CHECKOUT" status --porcelain --untracked-files=no)" ]; then
-    problem "a clean checkout (data_release.py builds the seed release only from one), or --seed-release"
+    problem "a clean checkout (preprocessing.py builds the prepared mix only from one), or --seed-release"
 fi
 if [ -n "$SEED_RELEASE" ]; then
     check "seed release $SEED_RELEASE" "--seed-release $SEED_RELEASE has no mix.jsonl and sources/" \
@@ -277,27 +279,39 @@ sha_check() {  # file, expected sha, what
     fi
 }
 
-echo "== 1. seed tasks (1,247 tasks)"
+echo "== 1. seed tasks (1,235 tasks)"
 if [ -n "$SEED_RELEASE" ]; then
     echo "  using --seed-release $SEED_RELEASE"
 else
     echo "  preparing seed mix via $RELEASE_CONFIG (pass --seed-release DIR to reuse)"
     if [ "$MODE" = dry ]; then
-        run "${PYENV[@]}" "$PY" "$CHECKOUT/evolve/data_release.py" build \
+        run "${PYENV[@]}" "$PY" "$CHECKOUT/evolve/preprocessing.py" build \
             --config "$RELEASE_CONFIG" --out "$WORK/prepared"
         RELEASE="$WORK/prepared/releases/<release-sha256>"
     else
         mkdir -p "$WORK"
-        printf '  $ %s\n' "data_release.py build --config $RELEASE_CONFIG --out $WORK/prepared"
-        RELEASE=$("${PYENV[@]}" "$PY" "$CHECKOUT/evolve/data_release.py" build \
+        printf '  $ %s\n' "preprocessing.py build --config $RELEASE_CONFIG --out $WORK/prepared"
+        RELEASE=$("${PYENV[@]}" "$PY" "$CHECKOUT/evolve/preprocessing.py" build \
             --config "$RELEASE_CONFIG" --out "$WORK/prepared" | tail -1 | tr -d '"')
     fi
 fi
 if [ "$MODE" != dry ]; then
     rows=$(wc -l < "$RELEASE/mix.jsonl")
     echo "  release $RELEASE: $rows rows"
-    [ "$rows" -eq 1247 ] || echo "  WARNING: the 9B paper run's seed mix had 1247 rows" >&2
-    sha_check "$RELEASE/mix.jsonl" "$PAPER_9B_MIX_SHA" "seed mix"
+    if [ "$rows" -eq 1235 ]; then
+        content_sha=$("${PYENV[@]}" "$PY" -c \
+            'import sys; from tmax.reaudit_snapshot import training_content_sha256; print(training_content_sha256(sys.argv[1]))' \
+            "$RELEASE/mix.jsonl")
+        if [ "$content_sha" = "$SCREENED_CONTENT_SHA" ]; then
+            echo "  All 1,235 training rows match the screened reference after excluding source, corpus and order."
+        else
+            echo "  WARNING: seed row content differs from the screened reference ($content_sha, see REPRO_9B.md)" >&2
+        fi
+    elif [ "$rows" -eq 1247 ]; then
+        sha_check "$RELEASE/mix.jsonl" "$PAPER_9B_MIX_SHA" "seed mix"
+    else
+        echo "  No reference digest for a custom $rows-row mix." >&2
+    fi
 fi
 
 echo "== 2. TB2.1 eval set (89 tasks, environment patches on)"
@@ -330,7 +344,7 @@ if [ -f "$ROOT/experiment.json" ]; then
 else
     run "${PYENV[@]}" "$PY" "$CHECKOUT/tmax/new_root.py" --base "$ROOT" \
         --data-release "$RELEASE" --bin "$BIN" --profile "$PROFILE_NAME" \
-        --purpose "reproduction of paper Qwen3.5-9B (9B, cf1247, Claude TMEM rewriter)"
+        --purpose "reproduction of paper Qwen3.5-9B (9B, calibforge-partial, Claude TMEM rewriter)"
 fi
 
 echo "== 5. profile $PROFILE"
