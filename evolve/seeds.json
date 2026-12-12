@@ -7,11 +7,8 @@
       "revision": "b06a3de529f868658db304945a7ef816e3b4d214",
       "adapter": "tmax_reaudit",
       "metadata": "data/tasks.parquet",
-      "archives": [],
-      "packages_repo": "AweAI-Team/CalibForge",
-      "packages_revision": "fb1e75441a94b8bb0ced08acd6b59e711704d70a",
-      "count": null,
-      "skip_unpackable": true
+      "archives": ["data/tasks.tar"],
+      "count": null
     }
   ]
 }

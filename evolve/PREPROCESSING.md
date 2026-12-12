@@ -42,12 +42,12 @@ To add another source, append an entry to the configuration:
 
 ### Which task files does the build use?
 
-The pinned [CalibForge subset](https://huggingface.co/datasets/ArtRL/calibforge-partial)
-contains 1,235 rows from the 1,247 training seeds. It provides metadata only.
-`seeds.json` currently pairs those rows with external Harbor packages from
-`AweAI-Team/CalibForge`. These packages differ from the training environments
-in their verifier dependencies, Dockerfiles, and test harnesses. This path
-downloads many individual files and can hit Hub rate limits.
+The default configuration reads both inputs from the same pinned revision of
+[`ArtRL/calibforge-partial`](https://huggingface.co/datasets/ArtRL/calibforge-partial).
+The current revision contains 1,235 metadata rows from the 1,247 training seeds
+and lacks the matching archive. The build stops at the file check before any
+downloads. External task directories have different verifier dependencies,
+Dockerfiles, and test harnesses.
 
 For `tmax_reaudit` rows with `task_content_sha256`, preprocessing checks the
 original files before materializing solutions or modifying Dockerfiles. An

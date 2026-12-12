@@ -565,6 +565,35 @@ def test_seeds_json_is_single_split_without_pick_or_old_count():
     src = cfg["sources"][0]
     assert src["name"] == "calibforge-partial"
     assert src["repo"] == "ArtRL/calibforge-partial"
-    assert src["packages_repo"] == "AweAI-Team/CalibForge"
+    assert "packages_repo" not in src and "packages_revision" not in src
     assert src["metadata"] == "data/tasks.parquet"
-    assert src["archives"] == []
+    assert src["archives"] == ["data/tasks.tar"]
+    assert not src.get("skip_unpackable")
+
+
+def test_default_seed_refuses_incomplete_snapshot_without_external_download(
+    monkeypatch,
+):
+    from types import SimpleNamespace
+
+    source = json.loads((EVOLUTION / "seeds.json").read_text())["sources"][0]
+    calls = []
+
+    def dataset_info(repo, *, revision, files_metadata):
+        calls.append((repo, revision))
+        return SimpleNamespace(
+            sha=revision, siblings=[SimpleNamespace(rfilename="data/tasks.parquet")]
+        )
+
+    def unexpected_download(*args, **kwargs):
+        pytest.fail("incomplete seed snapshots must fail before downloading files")
+
+    hub = SimpleNamespace(
+        HfApi=lambda **kwargs: SimpleNamespace(dataset_info=dataset_info),
+        hf_hub_download=unexpected_download,
+        snapshot_download=unexpected_download,
+    )
+    monkeypatch.setitem(sys.modules, "huggingface_hub", hub)
+    with pytest.raises(ValueError, match=r"lacks required files.*data/tasks\.tar"):
+        release.fetch_source(source, None, False)
+    assert calls == [("ArtRL/calibforge-partial", source["revision"])]

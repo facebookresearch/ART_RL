@@ -111,8 +111,7 @@ fp32 master params with bf16 FSDP compute, fused AdamW lr 1e-6 / betas (0.9, 0.9
 
 ## Data
 
-For the single-split seed preprocessing (`ArtRL/calibforge-partial` metadata +
-`AweAI-Team/CalibForge` packages) and prepared mix workflow, see
+For the `ArtRL/calibforge-partial` snapshot requirements and prepared mix workflow, see
 [`evolve/PREPROCESSING.md`](../evolve/PREPROCESSING.md).
 For preparing custom Harbor-format seed corpora from Hugging Face datasets,
 see [`README_SEED.md`](README_SEED.md).

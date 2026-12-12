@@ -16,9 +16,9 @@ columns differ.
 
 ## 1. Seed corpora and Harbor layout
 
-The single-split seed metadata table is hosted at `ArtRL/calibforge-partial`
-(paired with upstream Harbor task packages from `AweAI-Team/CalibForge`) and
-built via `evolve/preprocessing.py` (`evolve/seeds.json`); see
+The default seed configuration requires a single `ArtRL/calibforge-partial`
+snapshot with metadata and task packages. The current revision provides metadata
+only. See
 [`evolve/PREPROCESSING.md`](../evolve/PREPROCESSING.md) for the preprocessing
 workflow. To point a build or fetch at any mirror or custom dataset
 repository (`<org>/<dataset>`), update `"repo"` and `"revision"` in your
@@ -171,13 +171,11 @@ higher-value families.
 
 ### Short path: preprocessing pipeline
 
-When a prepared mix is already built or published (for example, the
-single-split seed set from `ArtRL/calibforge-partial` + `AweAI-Team/CalibForge`,
-or a mirror hosted on your own `<org>/<dataset>`), one command replaces
+For a complete snapshot or an already published mix, one command replaces
 the manual download, extract, adapt, and filter sequence:
 
 ```bash
-# Build the single-split seed set from ArtRL/calibforge-partial + AweAI-Team/CalibForge:
+# The default build requires a complete ArtRL snapshot:
 python evolve/preprocessing.py build \
     --config evolve/seeds.json \
     --out ./data/prepared

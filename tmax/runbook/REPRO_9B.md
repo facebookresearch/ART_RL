@@ -8,8 +8,9 @@ blind verifier). The exact recipe is
 prepares the data, experiment root, and run config before starting through
 [`start.sh`](start.sh).
 
-The default public configuration uses 1,235 screened rows and external task
-packages. The paper's full-mix digest applies to the original 1,247 rows.
+The default configuration requires both inputs from the same ArtRL snapshot.
+The pinned revision currently lacks the task archive, so the default build
+stops before training. The paper's full-mix digest applies to the original 1,247 rows.
 For a 1,235-row mix, the runbook checks the [reference content digest](https://huggingface.co/datasets/ArtRL/calibforge-partial/blob/b06a3de529f868658db304945a7ef816e3b4d214/README.md)
 of the paper rows selected by the public task IDs. The comparison excludes row order and the
 two provenance fields `metadata.source` and `metadata.corpus`. It includes the

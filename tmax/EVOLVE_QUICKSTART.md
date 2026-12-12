@@ -28,9 +28,9 @@ python tmax/new_root.py \
     --bin <dir holding codex and jq> --purpose "<one line>"
 ```
 
-`evolve/seeds.json` builds the single-split seed set from metadata at
-`ArtRL/calibforge-partial` paired with upstream Harbor task packages from
-`AweAI-Team/CalibForge` (also used by `repro_9b.sh`). To train on a custom seed
+`evolve/seeds.json` requires metadata and packages from a single revision of
+`ArtRL/calibforge-partial`. The currently pinned revision lacks the archive,
+so the default build stops at the input check. To train on a custom seed
 mix or subset, filter `mix.jsonl` and link every source; the loop looks a task
 up in whichever source holds it:
 
